@@ -1,4 +1,5 @@
 #include "storm.h"
+#include "art.h"
 
 static uint8_t raw[TEXT_N + 24];
 static char text[3][TEXT_N];
@@ -28,7 +29,7 @@ static int whole(const char *s, int n)                    /* where the message e
     int i = 12;
     static const char head[] = "ZCZC-";
     if (n < 40) return 0;
-    for (int k = 0; k < 5; k++) if (s[k] != head[k]) return 0;
+    for (int k = 0; k < 5; k++) if (s[k] != ch(head + k)) return 0;
     if (s[8] != '-') return 0;
     for (;; i += 7) {
         if (i + 7 > n) return 0;
@@ -73,7 +74,7 @@ static const struct { char code[4]; const char *name; } names[] = {
     { "RWT", "Weekly Test" }, { "RMT", "Monthly Test" }, { "NPT", "National Test" }, { "DMO", "Practice" }, { "ADR", "Notice" }, { "NMN", "Notice" }, { "NIC", "Notice" },
 };
 
-static int is(const char *a, const char *b) { return a[0] == b[0] && a[1] == b[1] && a[2] == b[2]; }
+static int is(const char *a, const char *b) { for (int i = 0; i < 3; i++) if (a[i] != ch(b + i)) return 0; return 1; }      /* b may be in the memory chip on the UV-K5 Plus */
 
 const char *storm_what(const alert_t *a)
 {

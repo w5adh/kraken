@@ -108,21 +108,27 @@ void gfx_disc(int cx, int cy, int r, uint16_t c)
 static const glyph_t *glyph(const font_t *f, char ch)
 {
     unsigned i = (uint8_t)ch - 32u;
-    return &f->g[i < 95 ? i : '?' - 32];
+    const glyph_t *g = &f->g[i < 95 ? i : '?' - 32];
+#if defined K5PLUS && !defined KRAKEN_WEB
+    static glyph_t room;                 /* the tables are in the memory chip too */
+    nor_read((uint32_t)(uintptr_t)g, &room, sizeof room);
+    g = &room;
+#endif
+    return g;
 }
 
 int gfx_width(const font_t *f, const char *s)
 {
     int w = 0;
-    while (*s) w += glyph(f, *s++)->adv;
+    for (char c; (c = ch(s)) != 0; s++) w += glyph(f, c)->adv;
     return w;
 }
 
 int gfx_text(const font_t *f, int x, int y, uint16_t c, const char *s)
 {
     if (y >= top + STRIP_H || y + f->height + 2 <= top) return x + gfx_width(f, s);
-    for (; *s; s++) {
-        const glyph_t *g = glyph(f, *s);
+    for (char l; (l = ch(s)) != 0; s++) {
+        const glyph_t *g = glyph(f, l);
         int a, b;
         rows(y + g->y, g->h, &a, &b);
         if (a >= b) { x += g->adv; continue; }

@@ -222,6 +222,52 @@ void rf_send_end(void)
     board_lamp(0);
 }
 
+/* ---- short messages ----
+ * The same settings and steps as Baofeng's firmware uses for its own 16-byte data messages, so the chip at the other end, set
+ * the same way, can read them: 1,200 bits a second, about a sixth of a second in all. */
+
+static void mail_set(void)
+{
+    static const uint16_t set[][2] = { { 0x58, 0x00C1 }, { 0x70, 0x00E0 }, { 0x72, 0x3065 }, { 0x5C, 0x5665 }, { 0x5D, 0x0F00 } };
+    for (int i = 0; i < 5; i++) rf_write((uint8_t)set[i][0], set[i][1]);
+}
+static void mail_wait(void) { rf_write(0x59, 0x4028); rf_write(0x59, 0x1028); }
+
+void rf_mail_on(void)
+{
+    mail_set();
+    mail_wait();
+    rf_write(0x3F, 0x2000);
+    rf_write(0x02, 0x0000);
+}
+
+int rf_mail_get(uint8_t *b)
+{
+    if (!(rf_read(0x0C) & 1)) return 0;
+    for (int i = 0; i < 16; i += 2) { uint16_t v = rf_read(0x5F); b[i] = (uint8_t)(v >> 8); b[i + 1] = (uint8_t)v; }
+    rf_write(0x02, 0x0000);
+    int good = rf_read(0x0B) >> 4 & 1;
+    mail_wait();
+    return good;
+}
+
+void rf_mail_send(const uint8_t *b)
+{
+    mail_set();
+    rf_write(0x3F, 0x8000);
+    rf_write(0x59, 0x8028);
+    rf_write(0x59, 0x0028);
+    for (int i = 0; i < 16; i += 2) rf_write(0x5F, (uint16_t)(b[i] << 8 | b[i + 1]));
+    rf_write(0x59, 0x0828);
+}
+
+int rf_mail_sent(void)
+{
+    if (!(rf_read(0x0C) & 1)) return 0;
+    rf_write(0x02, 0x0000);
+    return 1;
+}
+
 /* ---- weather warnings ----
  * The chip's data sheet lists a receiver for NOAA's SAME codes. Baofeng's firmware never uses it, so the values below join
  * the sheet's settings for it to the steps Baofeng uses for its own data messages. Not yet checked against a real warning. */

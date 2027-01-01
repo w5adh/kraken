@@ -9,6 +9,8 @@
  *   send T FREQ_10HZ TONE POWER_WORD (0 0 0 = not transmitting)    pc FILE_IN FILE_OUT    save FILE
  *   gps T SECONDS_OF_DAY DDMMYY SATS MOVING (UTC; date 0 = no fix)
  *   same FREQ_10HZ T UPSIDE_DOWN TEXT (a NOAA warning: three bursts, the tone, then speech)    atlas FILE
+ *   beacon T0 T1 (it may send where you are by itself then)    mail T FREQ_10HZ FILE (16 bytes from another radio; what this one sends goes to PREFIXmail_N.bin)
+ *   fm FREQ_100KHZ (a broadcast station)    what the speaker plays from it is heard as that number
  *   off T    update T    shot T NAME    hear T FREQ_10HZ (0 = silence)    end T
  */
 #include <math.h>
@@ -112,6 +114,88 @@ static ev_t *heard(void)
 }
 extern uint32_t dcs_word(unsigned);
 
+/* ---- short messages, as Baofeng's firmware sends and takes them ---- */
+static struct { double armed, from, out; uint16_t w[16]; int n, got, ready; uint8_t in[16]; } post;
+static int mail_set(void) { return rf[0x58] == 0x00C1 && rf[0x70] == 0x00E0 && rf[0x72] == 0x3065 && rf[0x5C] == 0x5665 && rf[0x5D] == 0x0F00; }
+static void mail_written(int r, uint16_t v)               /* registers 0x59 and 0x5F */
+{
+    if (r == 0x5F) { if (rf[0x59] != 0x0028 || post.n > 7) die("message written at the wrong time", v); post.w[post.n++] = v; return; }
+    if (v == 0x8028) post.n = 0;
+    if (v == 0x1028) { post.armed = now(); post.got = post.ready = 0; }
+    if (v == 0x0828) {
+        static int k;
+        char n[300];
+        if (rf[0x30] != 0xC1FE || !mail_set() || post.n != 8 || !(rf[0x3F] & 0x8000)) die("message sent wrong", v);
+        snprintf(n, sizeof n, "%smail_%d.bin", prefix, k++);
+        FILE *f = fopen(n, "wb");
+        for (int i = 0; i < 8; i++) { fputc(post.w[i] >> 8, f); fputc(post.w[i] & 255, f); }
+        fclose(f);
+        printf("  message on the air at %.0f ms, after %.0f ms of carrier, on %u\n", now(), now() - keyed_at, tuned_to());
+        post.out = now();
+    }
+}
+static int mail_due(void)                                 /* has a whole message come in, or gone out? */
+{
+    if (post.out && now() > post.out + 170) return 1;
+    for (int i = 0; i < nev; i++) {
+        ev_t *e = &ev[i];
+        if (e->k != 'm' || e->done || now() < e->a + 170) continue;
+        long d = (long)e->x - (long)tuned_to();
+        e->done = 1;
+        if (rf[0x30] != 0xBFF1 || d > 200 || d < -200 || !mail_set() || rf[0x59] != 0x1028 || post.armed > e->a || tuned > e->a) { printf("  the message at %.0f was missed\n", e->a); failed = 1; continue; }
+        FILE *f = fopen(e->name, "rb");
+        if (!f || fread(post.in, 1, 16, f) != 16) die("no message file", 0);
+        fclose(f);
+        post.ready = 1;
+        post.got = 0;
+    }
+    return post.ready;
+}
+
+/* ---- the broadcast chip: an RDA5807 on two wires ---- */
+static int fm_ck, fm_io, fm_n, fm_byte, fm_dir, fm_bit, fm_at = 0;
+static uint16_t fm_reg[16];
+static double fm_seek_at;
+static int fm_out = 1;
+static int fm_stations[12], fm_stations_n;
+static uint32_t fm_status(void)
+{
+    int st = 0, done = fm_seek_at && now() > fm_seek_at + 300;
+    if (done && (fm_reg[2] & 0x100)) {
+        int best = 0;
+        for (int i = 0; i < fm_stations_n; i++) if (fm_stations[i] > fm_at && (!best || fm_stations[i] < best)) best = fm_stations[i];
+        for (int i = 0; i < fm_stations_n && !best; i++) best = fm_stations[i];
+        fm_at = best;
+        fm_reg[2] &= (uint16_t)~0x100;
+    }
+    for (int i = 0; i < fm_stations_n; i++) st |= fm_stations[i] == fm_at;
+    return (uint32_t)(done || !(fm_reg[2] & 0x100) ? 0x4000 : 0) << 16 | (uint32_t)(fm_at ? fm_at - 760 : 0) << 16 | (uint32_t)(st ? 50 : 8) << 9 | (uint32_t)st << 8;
+}
+static void fm_put(int i, int v)
+{
+    int r = 2 + i / 2;
+    fm_reg[r] = (uint16_t)(i & 1 ? (fm_reg[r] & 0xFF00) | v : (fm_reg[r] & 0xFF) | v << 8);
+    if (i == 1 && (fm_reg[2] & 0x100)) fm_seek_at = now();
+    if (i == 3) { if ((fm_reg[3] & 0x3F) != 0x18) die("broadcast chip set to another band", fm_reg[3]); fm_at = (fm_reg[3] >> 6) + 760; fm_seek_at = 0; }
+}
+static void fm_wire(int ck, int d, int was_ck, int was_d, int mine)        /* mine: this processor drives the data wire */
+{
+    if (ck && was_ck && d != was_d && mine) { if (!d) { fm_n = fm_byte = 0; fm_bit = -1; fm_dir = 0; fm_out = 1; } else fm_n = -1; return; }
+    if (fm_n < 0 || ck == was_ck) return;
+    static uint32_t s;
+    if (ck) {
+        if (fm_bit < 8 && (!fm_dir || !fm_n)) fm_byte = fm_byte << 1 | (mine ? d : 1);
+        if (fm_bit == 8 && fm_dir && fm_n && mine && d) fm_dir = 2;
+    } else {
+        if (++fm_bit == 8) {
+            if (!fm_n) { fm_dir = fm_byte & 1; if ((fm_byte & 0xFE) != 0x20) { fm_n = -1; return; } s = fm_status(); fm_out = 0; }
+            else if (!fm_dir) { fm_put(fm_n - 1, fm_byte & 255); fm_out = 0; }
+            else fm_out = 1;
+        } else if (fm_bit == 9) { fm_bit = 0; fm_byte = 0; fm_n++; fm_out = 1; }
+        if (fm_dir == 1 && fm_n && fm_bit < 8) { fm_out = (int)(s >> 31); s <<= 1; }
+    }
+}
+
 /* ---- NOAA's warning codes ---- */
 #define BAUD 520.83
 static char same_text[4][300];
@@ -183,12 +267,14 @@ static uint16_t rf_value(int r)
     int s = e && now() - tuned > 4 ? (int)e->y : (tuned_to() < 30000000 ? 98 : 73) + (int)(steps / 977 % 7);      /* noise reads lower on UHF, as the factory's table says */
     fsk_run();
     if (r == 0x6F) return (uint16_t)level();
+    if (r == 0x5F && rf[0x72] == 0x3065) { if (!post.ready || post.got > 7) die("read a message that isn't there", 0); int i = post.got++; return (uint16_t)(post.in[i * 2] << 8 | post.in[i * 2 + 1]); }
+    if (r == 0x0B) return post.ready ? 0x10 : 0;
     if (r == 0x5F) return fsk_word();
     if (r == 0x02) { int f = fsk.flags; fsk.flags = 0; return (uint16_t)f; }
     if (noaa()) s = 170;
     if (r == 0x67) return (uint16_t)s;
     if (r == 0x0C) {
-        uint16_t v = (fsk.flags & rf[0x3F]) != 0;
+        uint16_t v = (fsk.flags & rf[0x3F]) != 0 || ((rf[0x3F] & 0xA000) && rf[0x72] == 0x3065 && mail_due());
         if (now() - tuned > 8 && s >= rf[0x78] >> 8) v |= 2;
         if ((v & 2) && e && e->z >= 600 && (rf[0x51] & 0x9000) == 0x9000 && now() - listening > 120 && now() - e->a > 120) {
             double hz = rf[0x07] / 20.6488 * 10, want = e->z;
@@ -214,12 +300,14 @@ static void rf_set(int r, uint16_t v)
         out_pins[4] = 1u << 5 | (v >> 5 & 1) | (v >> 6 & 1) << 1 | (v >> 3 & 1) << 2 | (v >> 4 & 1) << 3;
         paths_ok(4);
     }
+    if ((r == 0x59 || r == 0x5F) && rf[0x72] == 0x3065 && rf[0x58] == 0x00C1) mail_written(r, v);
+    if (r == 0x02) post.out = 0;
     if (r == 0x59) { memset(&fsk, 0, sizeof fsk); fsk.armed = now(); }
     if (r == 0x30 && v == 0x0302) { if (lvl(vhf) || lvl(uhf) || amp()) die("made a tone with a radio path on", v); }
     else if (r == 0x30 && (v & 0xE)) {
         uint32_t f = tuned_to();
         if (v != 0xC1FE) die("unknown transmit mode", v);
-        if (!on('p', 0)) die("transmitted without the talk key", v);
+        if (!on('p', 0) && !on('b', 0)) die("transmitted without the talk key", v);
         if (amp()) die("keyed with the amplifier already on", rf[0x36]);
         if (lvl(vhf) || lvl(uhf)) die("keyed with a receive path on", v);
         if (f >= 16238000 && f <= 16257000) die("transmitted on NOAA weather", f);
@@ -245,6 +333,9 @@ static void rf_clock(int up)
 static uint32_t audio(void)              /* what the speaker is playing, or 0 */
 {
     ev_t *e = heard();
+    int fm_plays = lvl(spk) && (fm_reg[2] & 0x4001) == 0x4001 && (k5 || !lvl(sel)) && (k5 ? !(rf[0x47] & 0x0F00) : 1);
+    if (fm_plays) return (uint32_t)fm_at;
+    if (k5 && lvl(spk) && (fm_reg[2] & 0x4001) == 0x4001) return 999;      /* both at once */
     if (lvl(spk) && lvl(sel) && rf[0x30] == 0x0302 && rf[0x47] == 0x6340 && (rf[0x70] & 0x8000)) return 2;      /* a tone */
     if (!e) e = noaa();
     if (!lvl(spk) || !lvl(sel)) return 0;
@@ -291,6 +382,8 @@ static int key_low(int bit)              /* is this column of port B held down? 
         }
     return 0;
 }
+static int is_output(int p, int i);
+static int fm_level(void);
 static uint32_t inputs(int p)
 {
     uint32_t v = out_pins[p];
@@ -301,6 +394,7 @@ static uint32_t inputs(int p)
         if (p == A) {
             v = (v & ~(1u << 10 | 1u << 15)) | (on('p', 0) ? 0 : 1u << 10) | (q == 0 ? 0 : 1u << 15);
             if (!lvl(rf_cs) && rf_n >= 8 && (rf_in >> (rf_n > 8 ? rf_n - 8 : 0) & 0x80)) v = (v & ~8u) | (uint32_t)(rf_out >> 15 & 1) << 3;
+            else if (lvl(rf_cs) && !is_output(A, 3)) v = (v & ~8u) | (uint32_t)fm_level() << 3;
         }
         if (p == B) {
             v = (v | 0x78) & ~1u;
@@ -314,11 +408,14 @@ static uint32_t inputs(int p)
         v = (v & ~(1u << 10 | 1u << 6)) | (on('p', 0) ? 0 : 1u << 10) | (uint32_t)nbit << 6;
     }
     if (p == CC) {
+        if (!is_output(CC, 7)) v = (v & ~0x80u) | (uint32_t)fm_level() << 7;
         v = (v & ~(1u << (sw & 15))) | (on('o', 0) ? 1u << (sw & 15) : 0);
         if (!lvl(PIN(B, 0)) && rf_n >= 8 && (rf_in >> (rf_n > 8 ? rf_n - 8 : 0) & 0x80)) v = (v & ~16u) | (rf_out >> 15 & 1) << 4;
     }
     return v;
 }
+static int is_output(int p, int i);
+static int fm_level(void) { return fm_n >= 0 ? fm_out : 1; }
 static int is_output(int p, int i)
 {
     if (m0) return (reg[p][0] >> (i * 2) & 3) == 1;
@@ -328,6 +425,10 @@ static void drive(int p, uint32_t set, uint32_t clr)
 {
     uint32_t was = out_pins[p], is = (was & ~clr) | set, up = is & ~was, down = was & ~is;
     out_pins[p] = is;
+    if (p == fm_ck >> 4 || p == fm_io >> 4) {
+        int c0 = p == fm_ck >> 4 ? (int)(was >> (fm_ck & 15) & 1) : lvl(fm_ck), d0 = p == fm_io >> 4 ? (int)(was >> (fm_io & 15) & 1) : lvl(fm_io);
+        if (!k5 || lvl(rf_cs)) fm_wire(lvl(fm_ck), lvl(fm_io), c0, d0, is_output(fm_io >> 4, fm_io & 15));
+    }
     paths_ok(p);
     if (!k5 && p == wr_pin >> 4 && (up >> (wr_pin & 15) & 1) && !lvl(PIN(CC, 10)) && is_output(CC, 10)) {
         for (int i = 8; i < 16; i++) if (!is_output(B, i)) die("screen data pin is not an output", (uint32_t)i);
@@ -434,7 +535,7 @@ static void gps_run(void)
         if (g_next < t) g_next = t;       /* never sooner than the last byte allows */
     }
     if (g_at < g_n && t >= g_next) {
-        if (good) { if (g_have) { g_lost++; if (getenv("LOST")) printf("lost at %x from %x\n", R[15], R[14]); } g_byte = (uint8_t)g_line[g_at]; g_have = 1; g_gap = t; }
+        if (good) { if (g_have) { g_lost++; if (getenv("LOST")) printf("lost at %x from %x at %.0f\n", R[15], R[14], t); } g_byte = (uint8_t)g_line[g_at]; g_have = 1; g_gap = t; }
         g_at++;
         g_next += 10000.0 / 9600;
     }
@@ -580,7 +681,7 @@ static void finish(const char *how)
     if (g_lost * 500 > g_read) { printf("  FAILED: too many GPS bytes lost\n"); failed = 1; }
     if (!k5 && !strcmp(how, "power let go") && !lvl(gps_pin)) { printf("  FAILED: GPS left on\n"); failed = 1; }
     if (rf[0x30] == 0xC1FE) { printf("  FAILED: still transmitting\n"); failed = 1; }
-    for (int i = 0; i < nev; i++) if (strchr("xhtlfL", ev[i].k) && !ev[i].done) left++;
+    for (int i = 0; i < nev; i++) if (strchr("xhtlfLm", ev[i].k) && !ev[i].done) left++;
     printf("  %s at %.0f ms, stack %u bytes, %s\n", how, now(), ram_top - low_sp, failed || left ? "FAILED" : "every check passed");
     exit(failed || left ? 1 : 0);
 }
@@ -804,7 +905,7 @@ static void look(void)
     double t = now();
     if (getenv("PEEK")) { static uint32_t old = 1; uint32_t a = (uint32_t)strtoul(getenv("PEEK"), 0, 16), v; memcpy(&v, ram + a - 0x20000000, 4); if (v != old) printf("%.0f ms %x = %u, pc %x\n", t, a, v, R[15]); old = v; }
     static double let_go;
-    if (on('p', 0)) let_go = t;
+    if (on('p', 0) || on('b', 0) || (post.out && t < post.out + 300)) let_go = t;
     if (rf[0x30] == 0xC1FE && t - let_go > 200) die("kept transmitting after the talk key was let go", 0);
     if (rf[0x30] == 0xC1FE && t - keyed_at > 181000) die("transmitted for over three minutes", 0);
     if (dog && t - fed > 3000) die("the watchdog would have restarted the radio", 0);
@@ -857,10 +958,11 @@ int main(int c, char **v)
     sel = PIN(A, 12); sw = PIN(CC, 0);
     row0 = 8;
     gps_pin = PIN(CC, 1);
+    fm_ck = PIN(CC, 8); fm_io = PIN(CC, 7);
     if (!strcmp(v[2], "k5")) {
         k5 = 1; MHZ = 120; cpuid = 0x410FC241; ram_low = 0x20000000; ram_top = 0x20004000;
         vhf = PIN(4, 0); uhf = PIN(4, 1); tx1 = PIN(4, 2); tx2 = PIN(4, 3); sel = PIN(4, 5); out_pins[4] = 1u << 5;
-        spk = PIN(B, 7); torch = PIN(F, 7); rf_cs = PIN(CC, 13); rf_ck = PIN(A, 2); rf_io = PIN(A, 3); hold = PIN(F, 6); gps_pin = PIN(4, 6);
+        spk = PIN(B, 7); torch = PIN(F, 7); rf_cs = PIN(CC, 13); rf_ck = PIN(A, 2); rf_io = PIN(A, 3); hold = PIN(F, 6); gps_pin = PIN(4, 6); fm_ck = PIN(CC, 15); fm_io = PIN(A, 3);
         out_pins[4] |= 1u << 6;
         if (n > 60 * 1024) { printf("  FAILED: the image is too big for this radio\n"); return 1; }
     }
@@ -882,6 +984,9 @@ int main(int c, char **v)
         else if (!strcmp(k, "hear")) { e->k = 'h'; sscanf(line, "%*s %lf %u", &e->a, &e->x); }
         else if (!strcmp(k, "gps")) { e->k = 'g'; sscanf(line, "%*s %lf %u %u %u %lf", &e->a, &e->x, &e->y, &e->z, &e->b); }
         else if (!strcmp(k, "send")) { e->k = 't'; sscanf(line, "%*s %lf %u %u %x", &e->a, &e->x, &e->z, &e->y); }
+        else if (!strcmp(k, "beacon")) { e->k = 'b'; sscanf(line, "%*s %lf %lf", &e->a, &e->b); }
+        else if (!strcmp(k, "mail")) { e->k = 'm'; sscanf(line, "%*s %lf %u %39s", &e->a, &e->x, e->name); }
+        else if (!strcmp(k, "fm")) { sscanf(line, "%*s %d", &fm_stations[fm_stations_n++]); continue; }
         else if (!strcmp(k, "same")) { static int n; e->k = 'w'; e->y = (uint32_t)n; sscanf(line, "%*s %u %lf %u %299s", &e->x, &e->a, &e->z, same_text[n++]); }
         else if (!strcmp(k, "atlas")) { char n4[90]; sscanf(line, "%*s %89s", n4); FILE *h = fopen(n4, "rb"); if (!h || !fread(nor + 0x14C000, 1, 0xB3000, h)) return 2; fclose(h); continue; }
         else if (!strcmp(k, "put")) { char n6[90]; unsigned at; sscanf(line, "%*s %x %89s", &at, n6); FILE *h = fopen(n6, "rb"); if (!h || !fread(nor + at, 1, sizeof nor - at, h)) return 2; fclose(h); continue; }

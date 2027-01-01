@@ -2,9 +2,15 @@
 #ifndef KRAKEN_ASSETS_H
 #define KRAKEN_ASSETS_H
 #include "gfx.h"
-#define KRAKEN_VERSION "Version 0.12.0"
+#define KRAKEN_VERSION "Version 0.13.0"
 #define KRAKEN_W 128
 #define KRAKEN_H 74
+#define BODY_BOX 0, 1
+#define BODY_SIZE 128, 73
+#define DARK_BOX 2, 29
+#define DARK_SIZE 124, 37
+#define EYE_BOX 54, 36
+#define EYE_SIZE 22, 10
 #define WORD_W 104
 #define WORD_H 25
 #define TENTACLE_W 152

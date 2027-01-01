@@ -14,6 +14,9 @@ void board_path_tx(int path);            /* the transmit path; turns both receiv
 void board_lamp(int on);
 int board_battery(void);                 /* a new reading in millivolts, or 0 when there is none yet; never waits for one */
 void board_torch(int on);                /* the flashlight */                 /* the red transmit lamp */
+void board_fm_sound(int on);             /* the speaker on the broadcast chip, whenever the radio chip has nothing to say */
+void board_fm_wire(int ck, int d);       /* its two wires; d = 2 lets go of the data wire */
+int board_fm_read(void);
 void board_audio(int on);                /* speaker amplifier, fed from the radio chip */
 enum { LIGHT_OFF, LIGHT_DIM, LIGHT_ON };
 void board_backlight(int how);

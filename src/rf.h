@@ -19,6 +19,12 @@ void rf_calibrate(void);                 /* reads the factory calibration; call 
 void rf_squelch(int level);              /* 0 to 9 */
 
 
+/* ---- short messages between Kraken radios: 16 bytes, with the chip's own check ---- */
+void rf_mail_on(void);                   /* listens for them; call after tuning */
+int rf_mail_get(uint8_t *b);             /* 1 = a whole one came in */
+void rf_mail_send(const uint8_t *b);     /* while transmitting */
+int rf_mail_sent(void);                  /* 1 once it is out */
+
 /* ---- listening for weather warnings ---- */
 void rf_guard(uint32_t f);               /* tunes without a sound from the speaker */
 int rf_signal(void);                     /* 1 = a station is there */

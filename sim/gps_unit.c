@@ -15,6 +15,7 @@ int store_count(int z) { (void)z; return 1; }
 int store_total(void) { return 1; }
 void store_get(int z, int i, chan_t *c) { (void)z; (void)i; memset(c, 0, sizeof *c); strcpy(c->name, "ONE"); }
 void store_set_lock(int z, int i, int l) { (void)z; (void)i; (void)l; }
+int store_write(int z, int i, const chan_t *c0) { (void)z; (void)i; (void)c0; return -1; }
 
 static ui_t u;
 static int say(const char *s, int bad)

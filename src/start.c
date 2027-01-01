@@ -18,8 +18,8 @@ __attribute__((noreturn)) void reset(void)
 static void stop(void) { for (;;) { } }
 
 typedef void (*vec_t)(void);
-__attribute__((section(".vectors"), used)) static const struct { uint32_t *sp; vec_t v[47]; } vectors = {
-    &_stack_top, { reset, stop, stop, [3 ... 46] = stop }
+__attribute__((section(".vectors"), used)) static const struct { uint32_t *sp; vec_t v[15]; } vectors = {
+    &_stack_top, { reset, stop, stop, [3 ... 14] = stop }
 };
 
 void *memcpy(void *d, const void *s, size_t n)

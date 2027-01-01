@@ -4,7 +4,7 @@
   "short": "UV-K5 Plus",
   "protocol": "kdh",
   "answers": "^(?!.*(UV-?17|UV-?32|DM-?32|UV-?2[12]|17L|5R ?MINI|NRFB|YP07))",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "date": "2027-01-01",
   "firmware": "../build/k5plus.bin",
   "art": "../build/k5plus-art.bin",

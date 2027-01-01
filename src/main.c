@@ -2,6 +2,7 @@
 #include "gfx.h"
 #include "atlas.h"
 #include "gps.h"
+#include "fm.h"
 #include "guard.h"
 #include "link.h"
 #include "radio.h"
@@ -27,12 +28,10 @@ static void show(void)
 /* Raw codes to what they do, settled by pressing each one in the original 1.03 firmware. */
 static int meaning(int raw)
 {
-#ifdef K5PLUS
-    if (ui.screen == SC_SET && raw >= 6 && raw <= 16 && raw != 9) {      /* the digits themselves */
+    if (ui_digits(&ui) && raw >= 6 && raw <= 16 && raw != 9) {           /* the digits themselves */
         static const uint8_t d[11] = { 1, 2, 3, 0, 4, 5, 6, 0, 7, 8, 9 };
         return KEY_DIGIT + d[raw - 6];
     }
-#endif
     switch (raw) {
     case 2: return KEY_OK;                                /* green */
     case 3: return KEY_UP;
@@ -189,7 +188,7 @@ const char *link_facts(void)
 {
     static char s[256];
     static const uint8_t regs[] = { 0x00, 0x30, 0x38, 0x39, 0x67, 0x0C };
-    char *p = add(s, "KRAKEN 0.12.0 board M");
+    char *p = add(s, "KRAKEN 0.13.0 board M");
     p = add_n(p, board == BOARD_M4 ? 4 : 0, 10);
     p = add(p, " mhz ");
     p = add_n(p, board_mhz(), 10);
@@ -300,7 +299,8 @@ void kraken_main(void)
         gps(now);
 #endif
         battery(now);
-        if (found) radio_poll(&ui, now);
+        fm_poll(&ui, now);
+        if (store_total() || ui.tuned || ui.fm) radio_poll(&ui, now);
         if (ui.screen == SC_TX || ui.screen == SC_RX) changed = now;
         else if (now - changed > 5000) { changed = now; store_keep(&ui); }
         int want = ui_light(&ui);

@@ -40,6 +40,13 @@ void store_set_lock(int z, int i, int l)
 {
     if (l) ch[z][i].flags |= CH_LISTEN; else ch[z][i].flags &= (uint8_t)~CH_LISTEN;
 }
+int store_write(int z, int i, const chan_t *c)
+{
+    if (i < 0) { if (cnt[z] == 100) return -1; i = cnt[z]++; }
+    if (c) { ch[z][i] = *c; return i; }
+    for (cnt[z]--; i < cnt[z]; i++) ch[z][i] = ch[z][i + 1];
+    return 0;
+}
 void *memset(void *d, int c, unsigned long n) { uint8_t *p = d; while (n--) *p++ = (uint8_t)c; return d; }
 void *memcpy(void *d, const void *s, unsigned long n) { uint8_t *p = d; const uint8_t *q = s; while (n--) *p++ = *q++; return d; }
 
@@ -76,6 +83,18 @@ void EXPORT(tick)(double ms)                              /* and a pretend band:
     for (int i = 0; i < 40; i++) ui_tick(&u, now);        /* the lookups go a little at a time */
     if (u.storm) { u.wx_chan = 6; u.wx_meter = 8; }
     if (u.storm_say == 1 && now - warned > 9000) u.storm_say = 2;
+    static uint32_t sent;                                 /* your place goes out, in a moment */
+    if (u.mail == MAIL_WAIT) { ui_mail_state(&u, MAIL_GOING); sent = now; }
+    if (u.mail == MAIL_GOING && now - sent > 1000) ui_mail_state(&u, MAIL_SENT);
+    static const uint16_t air[] = { 885, 917, 944, 971, 989, 1011, 1027, 1045, 1065 };      /* pretend broadcast stations */
+    static uint32_t sought;
+    if (!u.fm_seek) sought = now;
+    else if (now - sought > 700) {
+        unsigned k = 0;
+        while (k < sizeof air / sizeof *air && air[k] <= u.fm_at) k++;
+        u.fm_at = air[k % (sizeof air / sizeof *air)];
+        u.fm_seek = 0;
+    }
     if (now - last < 300) return;
     last = now;
     if (u.screen == SC_TUNED) {
@@ -83,6 +102,9 @@ void EXPORT(tick)(double ms)                              /* and a pretend band:
         u.live = 1;
         u.meter = (uint8_t)(7 + dice() % 2);
     }
+    u.fm_station = 0;
+    for (unsigned k = 0; k < sizeof air / sizeof *air; k++) u.fm_station |= air[k] == u.fm_at;
+    u.fm_meter = (uint8_t)(u.fm_station ? 7 + dice() % 2 : 1);
     if (u.screen != SC_SCOPE) return;
     for (int i = 0; i < SCOPE_N; i++) {
         int on = band[i] < 12 || i < 30 || now / 7000 & 1;
@@ -132,6 +154,21 @@ void EXPORT(scan_step)(void)
         u.chan[a] = (uint8_t)((u.chan[a] + 1) % n);
         if (!(ch[u.zone[a]][u.chan[a]].flags & CH_SKIP)) return;
     }
+}
+int EXPORT(digits)(void) { return ui_digits(&u); }
+void EXPORT(mate)(int lat, int lon, int battery)          /* somebody in your group, by the callsign in the letters, sends where they are */
+{
+    static ui_t w;
+    uint8_t b[16];
+    w = u;
+    w.me = 0;
+    for (int i = 0, end = 0; i < 6; i++) {
+        end |= !in[i];
+        w.me = w.me * 40 + (end ? 0 : in[i] >= 'A' ? (uint32_t)(in[i] - 'A') + 1 : (uint32_t)(in[i] - '0') + 27);
+    }
+    w.lat = lat; w.lon = lon; w.battery = (uint8_t)battery; w.gps_fix = 1;
+    ui_mail_out(&w, b);
+    ui_mail_in(&u, b);
 }
 int EXPORT(where)(void) { return u.screen; }
 uint32_t *EXPORT(draw)(void)

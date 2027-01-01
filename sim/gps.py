@@ -8,7 +8,7 @@ r = runpy.run_path("sim/run.py", run_name="helpers")
 MENU, UP, DOWN, BACK, AB = 2, 3, 4, 5, 13
 T = 24 * 60                                               # 0:24 UTC on January 1, 2027 is 6:24 PM the day before, Central
 keys, t = [], 9000
-for k in [MENU] + [DOWN] * 8 + [MENU]:
+for k in [MENU] + [UP] * 5 + [MENU]:
     keys.append("key %d %d %d" % (k, t, t + 60))
     t += 200
 day = ["gps 0 0 0 0 0", "shot 6000 gps_none", *keys, "shot 11000 gps_search", "gps 12000 %d 10127 9 0" % T, "shot 15000 gps_fix",

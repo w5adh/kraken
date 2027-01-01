@@ -10,7 +10,9 @@ New firmware for the Baofeng UV-17 Pro GPS and UV-K5 Plus, with a browser instal
 
 Satellite tracking has only been checked in a simulator.
 
-Built: satellites, Storm Watch, Near me, a screen timer, receive, dual watch, missed calls, scan, band scope, transmit, GPS, a clock, zones, saved settings, listen-only locks, programming over the cable. Not built: FM broadcast, typing in a frequency.
+FM radio, My group and editing channels on the radio have only been checked in a simulator too.
+
+Built: satellites, Storm Watch, Near me, a screen timer, receive, dual watch, missed calls, scan, band scope, transmit, GPS, a clock, zones, saved settings, listen-only locks, programming over the cable, FM broadcast, typing in a frequency, editing channels, My group.
 
 ## What is here
 
@@ -26,6 +28,8 @@ Built: satellites, Storm Watch, Near me, a screen timer, receive, dual watch, mi
 | `src/guard.c`, `src/storm.c` | Storm Watch: when to listen to NOAA, and reading its SAME codes |
 | `src/atlas.c`, `src/angle.c` | The county and the closest repeaters from the map in the memory chip, in whole numbers |
 | `src/orbit.c`, `src/sats.inc` | Satellites: orbits in whole numbers, passes, the globe and the sky |
+| `src/fm.c` | The broadcast receiver, a separate chip (RDA5807) on two wires |
+| `src/edit.inc` | Typing a frequency, editing and saving channels, names, the FM and group screens |
 | `src/land.inc` | The globe's land, made by `tools/make_land.py` |
 | `src/store_radio.c` | Reads the channels Baofeng's software put in the radio |
 | `src/store_demo.c` | Sample channels for the key test |
@@ -49,6 +53,8 @@ Built: satellites, Storm Watch, Near me, a screen timer, receive, dual watch, mi
 | `sim/near.py` | The map over the cable, then finding, tuning and keying the closest repeater |
 | `sim/orbit.c`, `sim/orbit_make.js` | The radio's satellite sums against full SGP4, and its passes against a search second by second |
 | `sim/sats.py` | Two whole passes: the screens, tuning, talking on shifted frequencies, and waking SO-50 |
+| `sim/extra.py` | Typing a frequency, saving, changing and deleting channels, FM radio, and the group, on both radios |
+| `sim/hold.py`, `sim/hold.c` | The key test again, with everything the UV-K5 Plus keeps in its memory chip closed to plain reads |
 | `sim/light.py` | Dimming, going dark, and what wakes the screen |
 | `sim/side.py` | The side keys, single watch, and that nothing is drawn under the radio's frame |
 | `sim/missed.py` | Leaves the simulated radio alone through some calls and checks the missed calls list |
@@ -65,9 +71,27 @@ Needs `clang`, `lld`, `llvm-objcopy` and `gcc`.
     make test
     make site
 
+## My group: what goes over the air
+
+Anyone may read or send these messages. The radio chip's own modem sends them, with the settings Baofeng's firmware uses for its text messages (the register values are in `src/rf.c`), after 0.8 seconds of carrier. Each is 16 bytes, low byte first, with the chip's own check at the end:
+
+| Bytes | What |
+|---|---|
+| 0 | `K` |
+| 1 | 1, the version of this format |
+| 2 to 5 | The sender's callsign, six letters in base 40: 0 = nothing, 1 to 26 = A to Z, 27 to 36 = 0 to 9, first letter highest |
+| 6 to 8 | Latitude in ten-thousandths of a degree, signed |
+| 9 to 11 | Longitude, the same way |
+| 12 | Group, 1 to 99 |
+| 13 | 1 = the last known or a chosen place, 0 = measured by GPS now |
+| 14 | The sender's battery, in percent |
+| 15 | A sum: start with 0x5A, and for each byte before it turn left by one bit, then XOR |
+
+Nothing is sent until a callsign is entered, and never on a listen-only channel or over somebody who is talking.
+
 ## Rules the code keeps
 
-- It transmits only while the talk key is held, for three minutes at most, only from 136 to 174, 220 to 260 and 400 to 480 MHz, and only if the factory calibration is there. A watchdog restarts the radio if the program hangs.
+- It transmits only while the talk key is held, for three minutes at most, or for the second it takes to send a My group message the user asked for or switched on. It does so only from 136 to 174, 220 to 260 and 400 to 480 MHz, and only if the factory calibration is there. A watchdog restarts the radio if the program hangs.
 - The factory calibration can never be written.
 - The channel name is always the largest text. In CALLSIGN/PLACE names, the place shrinks before the callsign does.
 - NOAA weather frequencies, aircraft channels, 243.0 MHz and channels with no transmit frequency are always listen only.

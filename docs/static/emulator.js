@@ -3,7 +3,7 @@
 let plug = null;
 const read = () => { try { plug = unpack(JSON.parse(localStorage.getItem("kraken-draft"))); } catch (e) { plug = null; } return plug; };
 /* ---- the emulator: Kraken's own screen and key code ---- */
-const names = ["Startup", "Home", "Receiving", "Transmitting", "Listen only", "Menu", "Channels", "Zones", "Band scope", "GPS", "Colors", "About", "Missed calls", "Clock", "Quick menu", "Tuned in", "Near me", "Storm Watch", "Weather warning", "Screen", "Satellites", "Satellite", "Set the time"];
+const names = ["Startup", "Home", "Receiving", "Transmitting", "Listen only", "Menu", "Channels", "Zones", "Band scope", "GPS", "Colors", "About", "Missed calls", "Clock", "Quick menu", "Tuned in", "Near me", "Storm Watch", "Weather warning", "Screen", "Satellites", "Satellite", "Set the time", "Frequency", "Edit channel", "Name", "Save in", "FM radio", "My group", "Group member"];
 const k5 = model.id === "k5plus", W = k5 ? 160 : 148;
 if (k5) names[9] = "Places";
 $("model").append(...KRAKEN.models.map(m => el("option", { value: m.id }, m.name)));
@@ -11,7 +11,7 @@ $("model").value = model.id;
 $("model").onchange = () => { try { localStorage.setItem("kraken-radio", $("model").value); } catch (e) { /* private window */ } location.reload(); };
 $("lcd").width = W;
 let fill = null;
-$("pad").append(..."1 2 3 4 5 6 7 8 9 * 0 #".split(" ").map(t => { const k = { 1: 10, 2: 11, 3: 12, 4: 13, 5: 14, 6: 15, 8: 1, "*": 9, 0: 4 }[t]; return el("button", { ...(k === undefined ? k5 && t !== "#" ? { "data-k": 99 } : { disabled: true } : { "data-k": k }), "aria-label": t === "*" ? "Star" : t === "#" ? "Pound" : t }, t); }));
+$("pad").append(..."1 2 3 4 5 6 7 8 9 * 0 #".split(" ").map(t => { const k = { 1: 10, 2: 11, 3: 12, 4: 13, 5: 14, 6: 15, 8: 1, "*": 9, 0: 4 }[t]; return el("button", { ...(k === undefined ? t !== "#" ? { "data-k": 99 } : { disabled: true } : { "data-k": k }), "aria-label": t === "*" ? "Star" : t === "#" ? "Pound" : t }, t); }));
 $("eMine").onclick = () => fill && fill(true);
 $("eDemo").onclick = () => fill && fill(false);
 WebAssembly.instantiate(b64(KRAKEN.screens[model.id]), {}).then(({ instance: { exports: x } }) => {
@@ -66,7 +66,7 @@ WebAssembly.instantiate(b64(KRAKEN.screens[model.id]), {}).then(({ instance: { e
     say("me", mine ? "Showing your " + n + " channels." : "Showing sample channels.", mine ? "ok" : "");
     return true;
   };
-  document.querySelectorAll("[data-k]").forEach(b => { b.onclick = () => +b.dataset.k === 99 && x.where() !== 22 ? 0 : press(k5 && x.where() === 22 && /^\d$/.test(b.textContent) ? 19 + +b.textContent : +b.dataset.k); });
+  document.querySelectorAll("[data-k]").forEach(b => { b.onclick = () => { const n = /^\d$/.test(b.textContent) && x.digits(); if (n || +b.dataset.k !== 99) press(n ? 19 + +b.textContent : +b.dataset.k); }; });
   const p = $("ptt");
   p.onpointerdown = e => { p.setPointerCapture(e.pointerId); talk(true); };
   p.onpointerup = p.onpointercancel = p.onlostpointercapture = p.onblur = () => talk(false);
@@ -74,7 +74,7 @@ WebAssembly.instantiate(b64(KRAKEN.screens[model.id]), {}).then(({ instance: { e
   window.addEventListener("blur", () => talk(false));
   const keys = { ArrowUp: 0, ArrowDown: 1, Enter: 2, Escape: 3 };
   const mineKey = e => !(e.target.closest && e.target.closest("input,select") ) && (e.target === document.body || e.target === p || e.key !== "Enter" && e.key !== " ");
-  window.addEventListener("keydown", e => { if (!mineKey(e)) return; if (e.key === " ") { e.preventDefault(); talk(true); } else if (e.key in keys) { e.preventDefault(); press(keys[e.key]); } });
+  window.addEventListener("keydown", e => { if (!mineKey(e)) return; if (e.key === " ") { e.preventDefault(); talk(true); } else if (e.key in keys) { e.preventDefault(); press(keys[e.key]); } else if (/^\d$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) [...$("pad").children].find(b => b.textContent === e.key).click(); });
   window.addEventListener("keyup", e => { if (e.key === " ") talk(false); });
   $("rx").onclick = () => { call(!calling); paint(); };
   $("sky").onclick = () => { sunny = !sunny; sent = 0; $("sky").textContent = sunny ? "Lose the GPS signal" : "Bring the GPS signal back"; paint(); };
@@ -85,6 +85,9 @@ WebAssembly.instantiate(b64(KRAKEN.screens[model.id]), {}).then(({ instance: { e
     for (let i = 0; i < 3 && all.length; i++) { const [[z, c]] = all.splice(Math.floor(Math.random() * all.length), 1); x.miss(z, c, 0, 1 + Math.floor(Math.random() * 3)); }
     paint(); say("me", "Open Menu, then Missed calls, to see them.", "ok");
   };
+  const crowd = [["KC0ABC", 391820, -944010, 64], ["N0XYZ", 388870, -948150, 91], ["W0DEF", 390250, -942700, 38]];
+  let who = 0;
+  $("mate").onclick = () => { const [call, lat, lon, bat] = crowd[who++ % crowd.length]; text(call); x.mate(lat, lon, bat); paint(); say("me", call + " sent a place. Open Menu, then My group.", "ok"); };
   $("wx").onclick = () => {
     if (calling) call(false);
     for (let i = 0; i < 5 && x.where() !== 1; i++) x.press(3);

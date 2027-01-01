@@ -19,6 +19,8 @@ static struct {
     uint32_t t_tune, t_signal, t_start, t_end;
     uint8_t scope_at, changed, open, guest;
     int16_t strength;
+    uint8_t mail;                        /* sending where you are: 1 the carrier alone, 2 the message, 3 done */
+    uint32_t t_mail, t_last;
     ui_t *ui;
 } r;
 
@@ -34,6 +36,7 @@ static void go(ui_t *u, int side, uint32_t now)
     r.open = 0;
     rf_sound(&r.c, 0);
     rf_tune(&r.c);
+    if (u->me && !(u->tuned && u->tune_from == SC_SAT)) rf_mail_on();
     r.t_tune = now;
     r.t_signal = 0;
     r.live = 0;
@@ -122,9 +125,56 @@ void radio_init(void)
     r.tuned = 0;
 }
 
+/* ---- where you are, as a short message to your group ---- */
+
+#define LEAD 800                         /* ms of carrier first: the others may be looking at another channel, or for storms */
+
+static void mail_next(int step, uint32_t now) { r.mail = (uint8_t)step; r.t_mail = now; }
+
+static void mail_out(ui_t *u, uint32_t now)
+{
+    uint8_t b[16];
+    ui_mail_out(u, b);
+    rf_mail_send(b);
+    mail_next(2, now);
+}
+
+static void mail_done(ui_t *u, uint32_t now)
+{
+    rf_send_end();
+    rf_data_off();
+    r.mail = r.tuned = 0;
+    r.t_last = now | 1;
+    r.t_end = now | 1;
+    ui_mail_state(u, MAIL_SENT);
+}
+
+static int mail(ui_t *u, uint32_t now)   /* 1 while it is transmitting */
+{
+    uint32_t t = now - r.t_mail;
+    if (r.mail == 1) { if (t >= LEAD) mail_out(u, now); return 1; }
+    if (r.mail == 2) { if (rf_mail_sent() || t > 600) mail_next(3, now); return 1; }
+    if (r.mail == 3) { if (t >= 40) mail_done(u, now); return 1; }
+    if (u->mail != MAIL_WAIT) return 0;
+    if (now - u->mail_at > 20000) { ui_mail_state(u, MAIL_BUSY); return 0; }
+    if (!r.tuned || r.live || u->tuned || u->scanning || u->monitor || r.side != u->active || r.changed != u->changed || now - r.t_tune < 30 || rf_signal()) return 0;
+    chan_t c;
+    ui_channel(u, u->active, &c);
+    if (u->no_transmit || !ui_can_transmit(&c) || !rf_send(&c)) { ui_mail_state(u, MAIL_NO); return 0; }
+    ui_mail_state(u, MAIL_GOING);
+    mail_next(1, now);
+    return 1;
+}
+
 static int send(ui_t *u, uint32_t now)   /* 1 while transmitting, or while PTT is held for nothing */
 {
     if (r.sending && u->screen != SC_TX) {
+        if (u->share == 1 && u->me && u->placed && !u->tuned && u->refused != REF_TIME && u->mail == MAIL_IDLE && (!r.t_last || now - r.t_last > 30000)) {
+            r.sending = 0;               /* still on the air: where you are goes out at the end of what you said */
+            ui_mail_state(u, MAIL_GOING);
+            mail_out(u, now);
+            return 1;
+        }
         rf_send_end();
         r.sending = 0;
         r.tuned = 0;
@@ -152,7 +202,9 @@ static int send(ui_t *u, uint32_t now)   /* 1 while transmitting, or while PTT i
 
 void radio_stop(void)
 {
-    if (r.sending) rf_send_end();
+    if (r.sending || r.mail) rf_send_end();
+    if (r.mail) ui_mail_state(r.ui, MAIL_IDLE);
+    r.mail = 0;
     if (guard_busy()) guard_stop(r.ui);
     r.sending = 0;
     if (r.live || r.open) rf_sound(&r.c, 0);
@@ -164,6 +216,7 @@ void radio_poll(ui_t *u, uint32_t now)
 {
     ui_tick(u, now);
     r.ui = u;
+    if (r.mail) { mail(u, now); return; }
     if (guard_busy()) {
         int other = u->screen == SC_TX || u->screen == SC_LOCKED || u->screen == SC_SCOPE || u->monitor || (u->tuned && u->tune_find);
         if (other) guard_stop(u);
@@ -189,6 +242,7 @@ void radio_poll(ui_t *u, uint32_t now)
     if (u->scanning && !u->monitor && ui_skipped(u, u->zone[u->active], u->chan[u->active]) && scan_on(u)) { quiet(u, now); go(u, u->active, now); return; }
     if (u->monitor && r.side != u->active) { quiet(u, now); go(u, u->active, now); return; }
     if (now - r.t_tune < SETTLE) return;
+    if (u->me) { uint8_t b[16]; if (rf_mail_get(b)) ui_mail_in(u, b); if (mail(u, now)) return; }
     if (u->monitor) {                                     /* whatever is there, noise too; not a call */
         if (!r.open) { quiet(u, now); rf_sound(&r.c, 1); r.open = 1; }
         return;

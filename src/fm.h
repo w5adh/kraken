@@ -1,0 +1,6 @@
+/* The FM broadcast receiver, a chip of its own beside the radio chip: the RDA5807 both radios have. */
+#ifndef KRAKEN_FM_H
+#define KRAKEN_FM_H
+#include "ui.h"
+void fm_poll(ui_t *u, uint32_t now);     /* call often: switches it, tunes it, and keeps it quiet during a call */
+#endif

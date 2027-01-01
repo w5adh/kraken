@@ -12,6 +12,8 @@ ENTRY(reset)
 SECTIONS
 {
   .art : { KEEP(*(.art_head)) *(.rodata.font_name_bits .rodata.font_long_bits .rodata.font_town_bits .rodata.font_small_bits .rodata.font_huge_bits)
+           *(.rodata.font_name_g .rodata.font_long_g .rodata.font_town_g .rodata.font_small_g .rodata.font_huge_g)
+           *(.rodata.tentacle_top .rodata.tentacle_bot) *ui-*.o(.rodata.str*) *storm-*.o(.rodata.str*) *assets-*.o(.rodata.str*)
            *(.rodata.kraken_body .rodata.kraken_dark .rodata.kraken_eye .rodata.kraken_word .rodata.land) } > ART
   .vectors : { KEEP(*(.vectors)) } > FLASH
   .text : { *(.text*) *(.rodata*) } > FLASH

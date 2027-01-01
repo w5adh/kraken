@@ -3,10 +3,18 @@
 #include "assets.h"
 #include "angle.h"
 #include "atlas.h"
+#include "art.h"
 
 /* ---- small text helpers, no C library needed ---- */
 
-static char *put(char *p, const char *s) { while (*s) *p++ = *s++; *p = 0; return p; }
+static char *put(char *p, const char *s) { while ((*p = ch(s++)) != 0) p++; return p; }
+static char *loud(char *p, const char *s)                 /* in capitals */
+{
+    char *from = p;
+    p = put(p, s);
+    for (; *from; from++) if (*from >= 'a' && *from <= 'z') *from = (char)(*from - 32);
+    return p;
+}
 
 static char *num(char *p, uint32_t v, int width)          /* zero-padded to width */
 {
@@ -149,6 +157,8 @@ static void name_line(int x, int w, int y, uint16_t c, const char *name)
     else gfx_text(&font_town, x, y + 8, c, name);
 }
 
+static void call_of(uint32_t v, char *s);
+
 static void status_bar(const ui_t *u)
 {
     char s[12];
@@ -157,6 +167,8 @@ static void status_bar(const ui_t *u)
         gfx_text(&font_small, LEFT + 3, 2, T->text, s);
     } else gfx_text(&font_small, LEFT + 3, 2, T->mut, "Kraken");
     if (u->monitor || u->scanning) gfx_textc(&font_small, MID - 2, 2, T->hot2, u->monitor ? "MONITOR" : "SCAN");
+    else if (u->mail == MAIL_GOING) gfx_textc(&font_small, MID - 2, 2, T->hot2, "PLACE");
+    else if (u->mate_at && u->now - u->mate_at < 10000) { call_of(u->mates[0].call, s); gfx_textc(&font_small, MID - 2, 2, T->acc, s); }      /* somebody of your group */
     else if (u->unseen) {
         put(num(s, u->unseen, 1), " missed");
         gfx_textc(&font_small, MID - 2, 2, T->hot2, s);
@@ -172,11 +184,13 @@ static void status_bar(const ui_t *u)
     if (w) gfx_rect(x + 2, 6, w, 5, low ? T->hot : T->acc);
 }
 
+static int edge(const uint16_t *p) { uint16_t v; ART_ROOM(room, 2); const uint8_t *b = art((const uint8_t *)p, 2, room); v = (uint16_t)(b[0] | b[1] << 8); return v; }
+
 static void meter(int y, int lit, uint16_t skin, uint16_t on)
 {
     for (int x = 0; x < WIDE; x++) {
         if (!(x & 15) && gfx_idle) gfx_idle();
-        int t = x * TENTACLE_W / WIDE, a = tentacle_top[t], b = tentacle_bot[t];
+        int t = x * TENTACLE_W / WIDE, a = edge(&tentacle_top[t]), b = edge(&tentacle_bot[t]);
         for (int r = a >> 4; r <= b >> 4; r++) {
             int c0 = r * 16 > a ? r * 16 : a, c1 = r * 16 + 16 < b ? r * 16 + 16 : b;
             gfx_px(LEFT + x, y + r, c1 - c0, skin);
@@ -194,11 +208,13 @@ static void header(const char *title, const char *right)
 
 /* ---- screens ---- */
 
+static void whole_kraken(int x, int y, int w, int h, const uint8_t *bits, uint16_t c) { gfx_mask(MID - KRAKEN_W / 2 + x, 3 + y, w, h, bits, c); }
+
 static void draw_start(void)
 {
-    gfx_mask(MID - KRAKEN_W / 2, 3, KRAKEN_W, KRAKEN_H, kraken_body, T->acc);
-    gfx_mask(MID - KRAKEN_W / 2, 3, KRAKEN_W, KRAKEN_H, kraken_dark, T->bg);
-    gfx_mask(MID - KRAKEN_W / 2, 3, KRAKEN_W, KRAKEN_H, kraken_eye, T->hot);
+    whole_kraken(BODY_BOX, BODY_SIZE, kraken_body, T->acc);
+    whole_kraken(DARK_BOX, DARK_SIZE, kraken_dark, T->bg);
+    whole_kraken(EYE_BOX, EYE_SIZE, kraken_eye, T->hot);
     gfx_mask(MID - WORD_W / 2, 81, WORD_W, WORD_H, kraken_word, T->text);
     gfx_textc(&font_small, MID, 112, T->acc, KRAKEN_VERSION);
 }
@@ -358,8 +374,8 @@ static void draw_quick(const ui_t *u)
 #else
 #define PLACE_ITEM "GPS"
 #endif
-enum { M_CHANNELS, M_ZONES, M_NEAR, M_STORM, M_SATS, M_SCAN, M_SCOPE, M_MISSED, M_GPS, M_CLOCK, M_SCREEN, M_COLORS, M_ABOUT, MENU_N };
-static const char *const menu_items[] = { "Channels", "Zones", "Near me", "Storm Watch", "Satellites", "Scan", "Band scope", "Missed calls", PLACE_ITEM, "Clock", "Screen", "Colors", "About" };
+enum { M_CHANNELS, M_ZONES, M_NEAR, M_STORM, M_SATS, M_SCAN, M_SCOPE, M_MISSED, M_FM, M_GROUP, M_EDIT, M_GPS, M_CLOCK, M_SCREEN, M_COLORS, M_ABOUT, MENU_N };
+static const char *const menu_items[] = { "Channels", "Zones", "Near me", "Storm Watch", "Satellites", "Scan", "Band scope", "Missed calls", "FM radio", "My group", "Edit channel", PLACE_ITEM, "Clock", "Screen", "Colors", "About" };
 static const uint16_t dim_s[DIM_N] = { 0, 10, 20, 30, 60, 120 }, dark_s[DARK_N] = { 0, 15, 30, 60, 120, 300 };       /* seconds; 0 = never */
 static const char *const storm_modes[] = { "Off", "My county", "All alerts" };
 
@@ -444,9 +460,14 @@ static void place_name(const ui_t *u, char *s) { if (place_at_now(u, s) == 8) pu
 #define CK 0
 #endif
 
+static int edit_rows(const ui_t *u);
+static const char *edit_row(const ui_t *u, int k, char *s, const char **r);
+enum { G_SEND, G_SHARE, G_GROUP, G_CALL, G_N };
+static const char *group_row(const ui_t *u, int k, char *s, const char **r);
+
 static void draw_list(const ui_t *u)
 {
-    char s[16], *p;
+    char s[24], *p;
     int n, cur = u->cursor;
     const char *title;
     if (u->screen == SC_MENU) { n = MENU_N; title = "Menu"; cur = u->menu; }
@@ -458,6 +479,9 @@ static void draw_list(const ui_t *u)
 #ifdef K5PLUS
     else if (u->screen == SC_GPS) { n = atlas_places; title = "Where are you?"; }
 #endif
+    else if (u->screen == SC_EDIT) { n = edit_rows(u); title = u->ed_chan == 255 ? "New channel" : "Edit channel"; }
+    else if (u->screen == SC_SAVE) { n = store_zones(); title = "Save in"; }
+    else if (u->screen == SC_GROUP) { n = u->mates_n + G_N; title = "My group"; }
     else { n = THEMES; title = "Colors"; }
     if (!n) {                                             /* only the missed calls and the places can be empty */
         header(title, 0);
@@ -488,16 +512,22 @@ static void draw_list(const ui_t *u)
 #else
             if (k == M_GPS) r = u->gps_off ? "Off" : u->gps_fix ? "Fix" : "On";
 #endif
+            if (k == M_GROUP && u->mates_n) { num(s, u->mates_n, 1); r = s; }
             if (k == M_CLOCK && u->hour < 24) { clock2(s, (unsigned)twelve(u, u->hour), u->minute, 1); r = s; }
             if (k == M_COLORS) r = theme_names[u->theme];
         } else if (u->screen == SC_CHANNELS) {
             store_get(u->zone[u->active], k, &c);
             l = c.name;
             if (!ui_can_transmit(&c)) r = "Listen";
-        } else if (u->screen == SC_ZONES) {
+        } else if (u->screen == SC_EDIT) {
+            l = edit_row(u, k, s, &r);
+            if (k == cur && u->ed_on) { list_row(i, 1, r, "Up, Down"); continue; }
+        } else if (u->screen == SC_GROUP) {
+            l = group_row(u, k, s, &r);
+        } else if (u->screen == SC_ZONES || u->screen == SC_SAVE) {
             l = store_zone_name(k);
             num(s, (uint32_t)store_count(k), 1);
-            r = !store_count(k) ? "Empty" : zone_locked(k) ? "Listen" : s;
+            r = !store_count(k) ? "Empty" : store_count(k) > 99 ? "Full" : u->screen == SC_ZONES && zone_locked(k) ? "Listen" : s;
         } else if (u->screen == SC_MISSED) {              /* 3x 12m: three calls, the last one 12 minutes ago */
             const missed_t *m = &u->missed[k];
             uint32_t min = (u->now - m->last) / 60000;
@@ -652,9 +682,9 @@ static void draw_tuned(const ui_t *u)                     /* listening to what t
 {
     char s[24];
     uint16_t fill = u->live ? T->acc : T->panel, ink = u->live ? T->bg : T->text;
-    header(u->live ? "Receiving" : "Tuned", NO ": back");
+    header(u->live ? "Receiving" : "Tuned", u->tune_find ? NO ": back" : GO ": save");
     gfx_rrect(LEFT, 17, WIDE, 71, 8, fill);
-    gfx_text(&font_small, INK, 20, ink, u->tune_from == SC_NEAR ? "Repeater near you" : u->tune_from == SC_STORM ? "NOAA weather" : u->tune_find ? "Finding it" : u->tune.tx ? "Saved channel" : "Not saved");
+    gfx_text(&font_small, INK, 20, ink, u->tune_from == SC_NEAR ? "Repeater near you" : u->tune_from == SC_STORM ? "NOAA weather" : u->tune_from == SC_TYPE ? "Typed in" : u->tune_find ? "Finding it" : u->tune.tx ? "Saved channel" : "Not saved");
     name_line(INK, INK_W, 37, ink, u->tune.name);
     freq(s, u->tune.rx);
     gfx_text(&font_town, INK, 69, ink, s);
@@ -785,7 +815,8 @@ static void draw_storm(const ui_t *u)
     } else {
         const alert_t *a = &u->alert[u->cursor < u->alerts_n ? u->cursor : 0];
         char *p = put(s, storm_what(a));
-        if (*storm_kind(a)) { *p++ = ' '; put(p, storm_kind(a)); }
+        *p++ = ' ';
+        put(p, storm_kind(a));
         gfx_textc(gfx_width(&font_town, s) <= WIDE ? &font_town : &font_small, MID, 69, a->kind >= AL_WATCH ? T->hot2 : T->text, s);
         when(u, s, a);
         gfx_textr(&font_small, LEFT + WIDE - 3, 90, T->text, s);
@@ -801,7 +832,7 @@ static void draw_storm(const ui_t *u)
 #define WARN_AMBER 0xFD20
 static void draw_alert(const ui_t *u)
 {
-    char s[44], *p = s, *cut = 0;
+    char s[44], *cut = 0;
     const alert_t *a = &u->alert[0];
     int night = u->theme == NIGHT, red = a->kind == AL_WARNING, flash = u->storm_say == 1 && u->now / 400 & 1;
     uint16_t fill = red ? WARN_RED : night ? T->hot2 : WARN_AMBER, ink = red && !night ? 0xFFFF : 0, band = red ? WARN_DARK : 0;
@@ -812,8 +843,8 @@ static void draw_alert(const ui_t *u)
     if (!a->code[0]) put(s, "Listen to the radio");
     else if (!county_name(a->fips, s, 40)) put(s, "Your county");
     gfx_textc(gfx_width(&font_town, s) <= WIDE ? &font_town : &font_small, MID, 2, ink, s);
-    for (const char *q = storm_what(a); *q; q++) { *p++ = *q >= 'a' && *q <= 'z' ? (char)(*q - 32) : *q; if (*q == ' ') cut = p - 1; }
-    *p = 0;
+    loud(s, storm_what(a));
+    for (char *q = s; *q; q++) if (*q == ' ') cut = q;
     if (cut) *cut++ = 0;                                  /* two words, two lines */
     for (int i = 0; i < (cut ? 2 : 1); i++) {
         const char *w = i ? cut : s;
@@ -821,9 +852,7 @@ static void draw_alert(const ui_t *u)
         if (gfx_width(&font_huge, w) <= SEEN_W - 2) gfx_textc(&font_huge, MID, y - 1, ink, w);
         else fitted(MID, y + 2, SEEN_W - 2, ink, w);
     }
-    p = s;
-    for (const char *q = storm_kind(a); *q; q++) *p++ = *q >= 'a' && *q <= 'z' ? (char)(*q - 32) : *q;
-    *p = 0;
+    loud(s, storm_kind(a));
     gfx_rect(0, 79, LCD_W, 19, band);
     gfx_textc(&font_long, MID, 80, on_band, *s ? s : "ALERT");
     if (u->trial) put(s, "ONLY A TEST");
@@ -833,7 +862,9 @@ static void draw_alert(const ui_t *u)
 }
 
 static void listen_to(ui_t *u, int from);
+static int step(int v, int n, int key);
 #include "sats.inc"
+#include "edit.inc"
 
 #ifndef K5PLUS
 static void degrees(char *p, int32_t v, char pos, char neg)
@@ -969,6 +1000,10 @@ void ui_draw(const ui_t *u)
     case SC_SATS: draw_sats(u); break;
     case SC_SAT: draw_sat(u); break;
     case SC_ABOUT: draw_about(u); break;
+    case SC_TYPE: draw_type(u); break;
+    case SC_NAME: draw_name(u); break;
+    case SC_FM: draw_fm(u); break;
+    case SC_MATE: draw_mate(u); break;
     default: draw_list(u); break;
     }
 }
@@ -988,6 +1023,9 @@ void ui_init(ui_t *u)
     u->dark = 4;
     u->wake = 1;
     u->scope_hit = u->scope_pick = 255;
+    u->quick_zone = 255;
+    u->group = 1;
+    u->fm_at = 1000;
 }
 
 /* ---- missed calls ---- */
@@ -1191,7 +1229,7 @@ int ui_alert(ui_t *u, const alert_t *a)
     if (again || a->kind < AL_WATCH || (u->storm == 1 && !a->mine)) return 0;
     u->theme = u->saved_theme;
     if (u->tuned) { u->tuned = u->live = 0; u->changed++; }
-    u->scanning = 0;
+    u->scanning = u->fm = u->ed_on = 0;
     u->screen = SC_ALERT;
     return 1;
 }
@@ -1233,6 +1271,7 @@ void ui_tick(ui_t *u, uint32_t now)
     if (u->gps_fix && now - u->fixed_at > 10000) u->gps_fix = 0;
     places(u);
     sat_work(u);
+    mail_work(u);
     if (u->screen == SC_START || u->screen == SC_TX || u->screen == SC_LOCKED || u->storm_say || u->pc || (u->live && u->wake)) u->lit = now;
     static uint32_t sec;
     if (now / 1000 != sec || u->hour > 23) { sec = now / 1000; keep_time(u); }
@@ -1300,9 +1339,9 @@ void ui_key(ui_t *u, int key)
             }
         }
     }
-    if (u->screen != SC_SET)
 #endif
-    if (key >= KEY_1 && u->screen != SC_QUICK && u->screen != SC_START && !(key == KEY_1 && u->screen == SC_STORM)) {
+    if (key >= KEY_DIGIT && !ui_digits(u)) return;
+    if (key >= KEY_1 && key < KEY_SIDE && u->screen != SC_QUICK && u->screen != SC_START && !(key == KEY_1 && u->screen == SC_STORM)) {
         if (key == KEY_2) key = KEY_UP;
         else if (key == KEY_5) key = KEY_OK;
         else return;
@@ -1318,22 +1357,27 @@ void ui_key(ui_t *u, int key)
     }
     if (key == KEY_PTT_ON) {
         if (u->screen == SC_TX || u->screen == SC_LOCKED) return;
+        u->ed_on = 0;
         ui_channel(u, a, &c);
         u->theme = u->saved_theme;
         u->scanning = 0;
         u->seconds = 0;
         u->meter = c.flags & CH_LOW ? 4 : c.flags & CH_MID ? 7 : 10;
         u->refused = REF_LOCK;
-        u->screen = !u->no_transmit && !u->no_channels && !u->pc && ui_can_transmit(&c) ? SC_TX : SC_LOCKED;
+        u->screen = !u->no_transmit && (!u->no_channels || u->tuned) && !u->pc && ui_can_transmit(&c) ? SC_TX : SC_LOCKED;
         return;
     }
     if (key == KEY_PTT_OFF) {
         if (u->screen == SC_TX || u->screen == SC_LOCKED) {
             if (u->screen == SC_TX && u->tuned && u->tune_from == SC_SAT && sv.armed) { sv.armed = 0; u->tune.tone = sv.s.tone; }
-            u->screen = !u->tuned ? SC_HOME : u->tune_from == SC_SAT ? SC_SAT : SC_TUNED;
+            u->screen = !u->tuned ? u->fm ? SC_FM : SC_HOME : u->tune_from == SC_SAT ? SC_SAT : SC_TUNED;
         }
         return;
     }
+    if (u->screen == SC_TYPE || u->screen == SC_NAME || u->screen == SC_EDIT || u->screen == SC_SAVE) {       /* the side keys and star wait until this is done */
+        if (key == KEY_SCAN || key == KEY_WATCH || key == KEY_QUICK || key == KEY_AB) return;
+    }
+    if (u->fm && (key == KEY_SCAN || key == KEY_WATCH || key == KEY_QUICK)) u->fm = u->fm_seek = 0;
     if ((u->screen == SC_TUNED || u->screen == SC_SAT) && u->tuned && (key == KEY_BACK || key == KEY_SCAN || key == KEY_WATCH || key == KEY_QUICK)) { u->tuned = u->live = 0; u->changed++; }
     if ((key == KEY_SCAN || key == KEY_WATCH) && u->screen != SC_TX && u->screen != SC_LOCKED && u->screen != SC_START) {
         if (key == KEY_SCAN) { u->scanning ^= 1; u->monitor = 0; }   /* the side keys work from any screen */
@@ -1365,7 +1409,19 @@ void ui_key(ui_t *u, int key)
         }
         return;
     case SC_TUNED:
-        if (key == KEY_BACK) u->screen = u->tune_from;
+        if (key == KEY_BACK) u->screen = u->tune_from == SC_TYPE ? SC_HOME : u->tune_from;
+        else if (key == KEY_OK && !u->tune_find && u->tune_from != SC_STORM) edit_start(u);
+        return;
+    case SC_TYPE: type_key(u, key); return;
+    case SC_EDIT: edit_key(u, key); return;
+    case SC_NAME: name_key(u, key); return;
+    case SC_FM: fm_key(u, key); return;
+    case SC_GROUP: group_key(u, key); return;
+    case SC_MATE: if (key == KEY_BACK || key == KEY_OK) u->screen = SC_GROUP; return;
+    case SC_SAVE:
+        if (move) u->cursor = (uint8_t)step(u->cursor, store_zones(), key);
+        else if (key == KEY_OK) save_in(u, u->cursor);
+        else if (key == KEY_BACK) { u->screen = SC_EDIT; u->cursor = E_SAVE; }
         return;
     case SC_NEAR:
         if (move && near_n) u->cursor = (uint8_t)step(u->cursor, near_n, key);
@@ -1404,7 +1460,8 @@ void ui_key(ui_t *u, int key)
         u->screen = SC_HOME;
         return;
     case SC_HOME: case SC_RX:
-        if (key == KEY_OK) { u->screen = SC_MENU; u->menu = 0; }
+        if (key >= KEY_DIGIT) { if (key > KEY_DIGIT) { type_start(u, FOR_LISTENING); type_key(u, key); } }
+        else if (key == KEY_OK) { u->screen = SC_MENU; u->menu = 0; }
         else if (key == KEY_BACK && u->scanning) u->scanning = 0;
         else if (key == KEY_BACK) { if (!u->single) u->active ^= 1; }      /* as in Baofeng's firmware */
         else if (move) u->chan[a] = (uint8_t)step(u->chan[a], store_count(u->zone[a]), key == KEY_UP ? KEY_DOWN : KEY_UP);
@@ -1426,6 +1483,9 @@ void ui_key(ui_t *u, int key)
                 for (int i = 0; i < SCOPE_N; i++) { u->scope[i] = u->peak[i] = 0; for (int k = 0; k < FALL_N; k++) u->fall[k][i] = 0; }
                 u->screen = SC_SCOPE;
                 break;
+            case M_FM: fm_start(u); break;
+            case M_GROUP: u->screen = SC_GROUP; u->cursor = 0; break;
+            case M_EDIT: edit_start(u); break;
             case M_MISSED: u->screen = SC_MISSED; u->cursor = u->unseen = 0; break;
             case M_GPS: u->screen = SC_GPS; break;
             case M_CLOCK: u->screen = SC_CLOCK; u->cursor = (uint8_t)(CK && !u->timed ? 0 : u->tz + 1 + CK); break;

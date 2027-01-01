@@ -2,8 +2,8 @@
 # make test     runs that image on both simulated boards
 $(shell mkdir -p build)
 CC = clang
-CFLAGS = --target=armv6m-none-eabi -mcpu=cortex-m0 -mthumb -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -Wall -Wextra -Wno-missing-field-initializers -Werror -std=gnu11
-SRC = src/start.c src/main.c src/board.c src/gfx.c src/ui.c src/gps.c src/assets.c src/rf.c src/dcs.c src/radio.c src/store_radio.c src/link.c src/angle.c src/atlas.c src/storm.c src/orbit.c src/guard.c
+CFLAGS = --target=armv6m-none-eabi -mcpu=cortex-m0 -mthumb -Oz -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -Wall -Wextra -Wno-missing-field-initializers -Werror -std=gnu11
+SRC = src/start.c src/main.c src/board.c src/gfx.c src/ui.c src/gps.c src/assets.c src/rf.c src/dcs.c src/radio.c src/store_radio.c src/link.c src/angle.c src/atlas.c src/storm.c src/orbit.c src/guard.c src/fm.c
 DEP = $(SRC) $(wildcard src/*.h src/*.inc) kraken.ld
 all: build/kraken.bin build/backup.bin
 build/kraken.elf: $(DEP)
@@ -20,6 +20,8 @@ build/gps_unit: sim/gps_unit.c $(DEP)
 	gcc -Wno-missing-field-initializers -O2 -g -fsanitize=address,undefined -Wall -Wextra -Isrc -o $@ sim/gps_unit.c src/gps.c src/ui.c src/dcs.c src/gfx.c src/assets.c src/angle.c src/atlas.c src/storm.c src/orbit.c
 build/keys: sim/keys.c build/sim/atlas.bin $(DEP)
 	gcc -Wno-missing-field-initializers -O2 -g -fsanitize=address,undefined -Wall -Wextra -Isrc -o $@ sim/keys.c src/ui.c src/gps.c src/dcs.c src/gfx.c src/assets.c src/angle.c src/atlas.c src/storm.c src/orbit.c src/store_demo.c
+build/keys-k5: sim/keys.c build/sim/atlas.bin $(DEP)
+	gcc -Wno-missing-field-initializers -DK5PLUS -DKRAKEN_WEB -O2 -g -fsanitize=address,undefined -Wall -Wextra -Isrc -o $@ sim/keys.c src/ui.c src/dcs.c src/gfx.c src/assets.c src/angle.c src/atlas.c src/storm.c src/orbit.c src/store_demo.c
 build/readback: sim/readback.c src/store_radio.c src/angle.c
 	gcc -O2 -Wall -Wextra -Wno-missing-field-initializers -fsanitize=address,undefined -Isrc -o $@ sim/readback.c src/store_radio.c src/angle.c
 build/kraken.wasm: web/web.c $(DEP)
@@ -58,8 +60,11 @@ test: build/orbit build/lookup build/sim/atlas.bin build/gps_unit build/readback
 	python3 sim/light.py
 	python3 sim/sats.py
 	python3 sim/side.py
-test-k5: build/orbit build/radio build/k5plus.bin build/k5plus-art.bin
+test-k5: build/keys-k5 build/orbit build/radio build/kraken.bin build/sim/atlas.bin build/k5plus.bin build/k5plus-art.bin
+	build/keys-k5
+	python3 sim/hold.py
 	python3 sim/k5.py
+	python3 sim/extra.py
 clean:
 	rm -rf build && mkdir build
 # make site     the installer page, with whatever was just built

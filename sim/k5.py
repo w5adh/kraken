@@ -53,15 +53,15 @@ def main():
     go("day", [ART] + day)
     # every page of the menu, with the first place chosen and the time set by hand: 01 02 27, 9:41
     d = [ART, MAP]
-    k, t = menu(2500, 8); d += k + ["shot %d places" % (t + 300)]
+    k, t = menu(2500, 11); d += k + ["shot %d places" % (t + 300)]
     k, t = press(t + 500, MENU, BACK); d += k
-    k, t = menu(t + 200, 9); d += k + ["shot %d clock" % (t + 300)]
+    k, t = menu(t + 200, 12); d += k + ["shot %d clock" % (t + 300)]
     k, t = press(t + 500, MENU); d += k + ["shot %d set0" % (t + 200)]
     k, t = press(t + 400, 13, 6, 13, 7, 7); d += k + ["shot %d set1" % (t + 200)]
     k, t = press(t + 400, 16, 13, 14 + 2, 10, 6); d += k + ["shot %d set2" % (t + 200)]
     k, t = press(t + 400, BACK, BACK, BACK, BACK, BACK, 14, 13, 16, 10, 6); d += k + ["shot %d set3" % (t + 200)]
     k, t = press(t + 400, MENU); d += k + ["shot %d home2" % (t + 300)]
-    for row, name in ((0, "channels"), (2, "near"), (3, "storm"), (4, "sats"), (7, "missed"), (10, "screen"), (11, "colors"), (12, "about")):
+    for row, name in ((0, "channels"), (2, "near"), (3, "storm"), (4, "sats"), (7, "missed"), (8, "fm"), (9, "group"), (10, "edit"), (13, "screen"), (14, "colors"), (15, "about")):
         k, t = menu(t + 600, row); d += k + ["shot %d %s" % (t + 1500, name)]
         k, t = press(t + 1800, BACK, BACK); d += k
     k, t = press(t + 300, STAR); d += k + ["shot %d quick" % (t + 200)]
@@ -82,7 +82,7 @@ def main():
     code = dict(zip("1234567890", (6, 7, 8, 10, 11, 12, 14, 15, 16, 13)))
     d = [ART, MAP]
     k, t = menu(2500, 4); d += k + ["shot %d sat_need" % (t + 300)]
-    k, t = press(t + 500, BACK, *[DOWN] * 5, MENU, gap=150); d += k + ["shot %d clock0" % (t + 200)]
+    k, t = press(t + 500, BACK, *[DOWN] * 8, MENU, gap=150); d += k + ["shot %d clock0" % (t + 200)]
     k, t = press(t + 300, MENU); d += k + ["shot %d set0" % (t + 200)]
     k, t = press(t + 300, *[code[c] for c in typed[:5]]); d += k + ["shot %d set1" % (t + 100)]
     k, t = press(t + 300, *[code[c] for c in typed[5:]]); d += k + ["shot %d set2" % (t + 100)]

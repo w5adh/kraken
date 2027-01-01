@@ -7,7 +7,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 F700, F800, FWORD, OUT = sys.argv[1:5]
-VERSION = "Version 0.12.0"
+VERSION = "Version 0.13.0"
 
 THEMES = {
     "Abyss": "#04121C #0D3A47 #071E2A #1D4654 #1D5666 #4FE0C6 #FF7A45 #6B3428 #FF9A70 #F2F7EE #B9D0D0",
@@ -70,12 +70,19 @@ W, H, X0, S = 128, 74, 64, 0.25      # output size, left crop, scale
 Q = 8                                # oversampling
 
 
+BOX = {}                             # each layer keeps only the part that isn't empty
+
+
 def layer(draw_fn):
     im = Image.new("L", (W * Q, H * Q))
     d = ImageDraw.Draw(im)
     draw_fn(d, lambda x, y: ((x - X0) * S * Q, y * S * Q * 0.95), S * Q)
     im = im.resize((W, H), Image.BOX)
-    return [(v + 8) // 17 for v in im.get_flattened_data()]
+    im = im.point(lambda v: (v + 8) // 17)
+    x0, y0, x1, y1 = im.getbbox()
+    x0, x1 = x0 & ~1, (x1 + 1) & ~1
+    BOX[draw_fn.__name__] = (x0, y0, x1 - x0, y1 - y0)
+    return list(im.crop((x0, y0, x1, y1)).get_flattened_data())
 
 
 ARMS = [([(276, 214), (250, 290), (170, 290), (150, 230), (136, 184), (190, 170), (196, 206)], 26),
@@ -165,14 +172,14 @@ h = '''/* Made by tools/make_assets.py. Do not edit. */
 #define KRAKEN_VERSION "%s"
 #define KRAKEN_W %d
 #define KRAKEN_H %d
-#define WORD_W %d
+%s#define WORD_W %d
 #define WORD_H %d
 #define TENTACLE_W 152
 extern const font_t font_name, font_long, font_town, font_small, font_huge;
 extern const uint8_t kraken_body[], kraken_dark[], kraken_eye[], kraken_word[];
 extern const uint16_t tentacle_top[], tentacle_bot[], suckers[10][3];
 #endif
-''' % (VERSION, W, H, ww, wh)
+''' % (VERSION, W, H, "".join("#define %s_BOX %d, %d\n#define %s_SIZE %d, %d\n" % (k.upper(), *b[:2], k.upper(), *b[2:]) for k, b in BOX.items()), ww, wh)
 open(OUT + "/assets.c", "w").write(c)
 open(OUT + "/assets.h", "w").write(h)
 print("wordmark", ww, wh)

@@ -123,7 +123,27 @@ void board_path_tx(int path) { paths(path == PATH_VHF ? 0x08 : path == PATH_UHF 
 
 void board_torch(int on) { if (on) hi(TORCH); else lo(TORCH); }
 void board_lamp(int on) { if (on) hi(RED); else lo(RED); }
-void board_audio(int on) { if (on) { hi(SPEAKER); hi(GREEN); } else { lo(SPEAKER); lo(GREEN); } }
+static uint8_t fm_loud, rf_loud;
+void board_audio(int on)
+{
+    rf_loud = (uint8_t)on;
+    if (on) hi(GREEN); else lo(GREEN);
+    if (on || fm_loud) hi(SPEAKER); else lo(SPEAKER);
+}
+void board_fm_sound(int on) { fm_loud = (uint8_t)on; board_audio(rf_loud); }
+
+/* The data wire is the radio chip's too, which ignores it while it is not selected. */
+void board_fm_wire(int ck, int d)
+{
+    static uint8_t was;
+    if (!ck) lo(FM_CK);
+    if (d == 2 && was != 2) mode(RF_IO, M_IN | UP);
+    if (d == 1) hi(RF_IO); else if (!d) lo(RF_IO);
+    if (d != 2 && was == 2) mode(RF_IO, M_OUT);
+    was = (uint8_t)d;
+    if (ck) hi(FM_CK);
+}
+int board_fm_read(void) { return in(RF_IO); }
 
 void board_backlight(int how)
 {
@@ -138,6 +158,7 @@ int board_switched_off(void) { return in(KNOB); }
 void board_power_cut(void)
 {
     board_lamp(0);
+    fm_loud = 0;
     board_audio(0);
     board_path(PATH_NONE);
     board_backlight(0);

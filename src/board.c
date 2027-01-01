@@ -141,12 +141,30 @@ void board_path_tx(int path)
 void board_torch(int on) { if (on) hi(PIN(F, 4)); else lo(PIN(F, 4)); }
 void board_lamp(int on) { if (on) hi(P->lamp); else lo(P->lamp); }
 
+static uint8_t fm_loud, rf_loud;
 void board_audio(int on)
 {
-    hi(P->audio_sel);
-    if (on) hi(SPEAKER);
+    rf_loud = (uint8_t)on;
+    if (on || !fm_loud) hi(P->audio_sel);
+    else lo(P->audio_sel);
+    if (on || fm_loud) hi(SPEAKER);
     else lo(SPEAKER);
 }
+void board_fm_sound(int on) { fm_loud = (uint8_t)on; board_audio(rf_loud); }
+
+#define FM_CK PIN(C, 8)
+#define FM_IO PIN(C, 7)
+void board_fm_wire(int ck, int d)
+{
+    static uint8_t was;
+    if (!ck) lo(FM_CK);
+    if (d == 2 && was != 2) mode(FM_IO, M_UP);
+    if (d == 1) hi(FM_IO); else if (!d) lo(FM_IO);
+    if (d != 2 && was == 2) mode(FM_IO, M_OUT);
+    was = (uint8_t)d;
+    if (ck) hi(FM_CK);
+}
+int board_fm_read(void) { return in(FM_IO); }
 
 
 /* The backlight's pin can only be switched, so to dim it a timer has it switched 20,000 times a second, on for two tenths of the
@@ -185,6 +203,7 @@ void board_power_cut(void)
 {
     board_lamp(0);
     hi(P->gps);
+    fm_loud = 0;
     board_audio(0);
     board_path(PATH_NONE);
     board_backlight(0);

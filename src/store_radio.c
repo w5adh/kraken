@@ -8,6 +8,8 @@
  * records have been used, and each record ends in a checksum. Kraken reads those and never writes them. */
 #include "store.h"
 #include "board.h"
+#include "atlas.h"
+#include "gfx.h"
 #include "rf.h"
 #include "angle.h"
 #include "ui.h"
@@ -127,6 +129,47 @@ void store_set_lock(int z, int n, int on)
     else locked[i >> 5] &= ~(1u << (i & 31));
 }
 
+static uint32_t to_bcd(uint32_t v)                        /* as bcd() reads it */
+{
+    uint32_t r = 0;
+    for (int i = 0; i < 32; i += 8) { uint32_t k = v % 100; v /= 100; r |= (k / 10 << 4 | k % 10) << i; }
+    return r;
+}
+
+/* One channel, changed on the radio. Its 4 KB block is read, changed and written back; a place that is blank needs no wiping. */
+int store_write(int z, int n, const chan_t *c)
+{
+    int i = n < 0 ? z * 100 : find(z, n);
+    while (n < 0 && i < z * 100 + 100 && bit(used, i)) i++;
+    if (i < 0 || i >= z * 100 + 100) return -1;
+    uint32_t a = (uint32_t)i * 32, start = a & ~0xFFFu, clean = 1;
+    uint8_t *block = (uint8_t *)gfx_buf, *b = block + (a - start);          /* nothing is being drawn now */
+    nor_read(start, block, 4096);
+    for (int k = 0; k < 32; k++) clean &= b[k] == 0xFF;
+    if (!c) for (int k = 0; k < 32; k++) b[k] = 0xFF;
+    else {
+        uint32_t rx = to_bcd(c->rx), tx = c->tx ? to_bcd(c->tx) : 0xFFFFFFFF;
+        if (!bit(used, i)) for (int k = 0; k < 32; k++) b[k] = 0;
+        for (int k = 0; k < 4; k++) { b[k] = (uint8_t)(rx >> k * 8); b[4 + k] = (uint8_t)(tx >> k * 8); }
+        b[8] = (uint8_t)c->rx_tone;
+        b[9] = (uint8_t)(c->rx_tone >> 8);
+        b[10] = (uint8_t)c->tone;
+        b[11] = (uint8_t)(c->tone >> 8);
+        b[14] = (uint8_t)((b[14] & 0xFC) | (c->flags & CH_LOW ? 1 : c->flags & CH_MID ? 2 : 0));
+        b[15] = (uint8_t)((b[15] & ~0x44) | (c->flags & CH_NARROW ? 0x40 : 0) | (c->flags & CH_SKIP ? 0 : 4));
+        int end = 0;
+        for (int k = 0; k < NAME_LEN; k++) { end |= !c->name[k]; b[20 + k] = end ? 0 : (uint8_t)c->name[k]; }
+    }
+    if (clean ? !nor_program(a, b, 32) : !nor_erase(start) || !nor_program(start, block, 4096)) return -1;
+    if (!c || !bit(used, i)) {
+        used[i >> 5] ^= 1u << (i & 31);
+        locked[i >> 5] &= ~(1u << (i & 31));
+        counts[z] = (uint8_t)(counts[z] + (c ? 1 : -1));
+    }
+    for (n = 0, a = (uint32_t)z * 100; a < (uint32_t)i; a++) n += bit(used, (int)a);
+    return n;
+}
+
 /* ---- Baofeng's settings ---- */
 
 uint32_t store_baofeng(uint32_t a)
@@ -192,10 +235,68 @@ static int blank(uint32_t a, int n)
     return 1;
 }
 
+/* Your callsign, group and broadcast stations: lines of 64 bytes in the last 4 KB of the map's room, if no list reaches into it. */
+#define MORE (ATLAS_END - 4096)
+typedef struct { uint8_t mark, share, group, spare; uint32_t me; uint16_t fm_at, fm_set[9]; uint32_t check; } more_t;
+static more_t more;
+static uint8_t more_at, more_no;                          /* the next free line; 1 = that room isn't ours */
+
+static uint32_t more_sum(const more_t *m)
+{
+    const uint8_t *p = (const uint8_t *)m;
+    uint32_t v = 0x4D4F5245;
+    for (unsigned i = 0; i < sizeof *m - 4; i++) v = (v << 5 | v >> 27) ^ p[i];
+    return v;
+}
+
+static void more_recall(ui_t *u)
+{
+    more_t m;
+    uint32_t h[9];
+    nor_read(ATLAS, h, sizeof h);
+    more_no = h[0] == 0x4B41524B && ATLAS + h[8] > MORE;
+    for (more_at = 0; !more_no && more_at < 64; more_at++) {
+        nor_read(MORE + more_at * 64u, &m, sizeof m);
+        if (m.mark == 0xFF) break;
+        if (m.mark == 'M' && m.check == more_sum(&m)) more = m;
+    }
+    u->fm_at = 1000;
+    u->group = 1;
+    if (more.mark != 'M') return;
+    u->me = more.me;
+    if (more.share < 3) u->share = more.share;
+    if (more.group && more.group < 100) u->group = more.group;
+    if (more.fm_at >= FM_LOW && more.fm_at <= FM_HIGH) u->fm_at = more.fm_at;
+    for (int i = 0; i < 9; i++) if (more.fm_set[i] >= FM_LOW && more.fm_set[i] <= FM_HIGH) u->fm_set[i] = more.fm_set[i];
+}
+
+static void more_keep(const ui_t *u)
+{
+    more_t m;
+    uint8_t *p = (uint8_t *)&m;
+    int same = 1;
+    for (unsigned i = 0; i < sizeof m; i++) p[i] = 0;
+    m.mark = 'M';
+    m.share = u->share;
+    m.group = u->group;
+    m.me = u->me;
+    m.fm_at = u->fm_at;
+    for (int i = 0; i < 9; i++) m.fm_set[i] = u->fm_set[i];
+    m.check = more_sum(&m);
+    for (unsigned i = 0; i < sizeof m; i++) same &= p[i] == ((const uint8_t *)&more)[i];
+    if (same || more_no) return;
+    if (more_at >= 64) {
+        if (!nor_erase(MORE)) return;
+        more_at = 0;
+    }
+    if (nor_program(MORE + more_at++ * 64u, &m, sizeof m)) more = m;
+}
+
 void store_recall(ui_t *u)
 {
     line_t l;
     int first = 1;
+    more_recall(u);
     for (int i = 0; i < LINES; i++) {
         nor_read(LOG + (uint32_t)i * LINE, &l, sizeof l);
         if (l.mark == 'K' && l.check[0] == sum(&l)) { kept = l; at = i; first = 0; }
@@ -236,6 +337,7 @@ void store_keep(const ui_t *u)
     line_t l;
     uint8_t *p = (uint8_t *)&l;
     int same = at >= 0;
+    more_keep(u);
     if (at == -2) return;
     for (unsigned i = 0; i < sizeof l; i++) p[i] = 0;
     l.mark = 'K';

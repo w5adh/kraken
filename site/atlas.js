@@ -1,4 +1,4 @@
-/* Everything the radio can look up by itself, packed for the free part of its memory chip (0x14C000 to 0x1FF000).
+/* Everything the radio can look up by itself, packed for the free part of its memory chip (0x14C000 to 0x1FE000).
  *
  *   0  "KRAKATL1"   8 day made, since 2000 (2)   10 counties (2)   12 where they are (4)   16 repeaters (2)   18 satellites (2)
  *  20  where the repeaters are (4)   24 where the satellites are (4)   32 length (4)        places count from the start; low byte first
@@ -7,8 +7,8 @@
  *      then the names and outlines; an outline is a number of points, the first point, and steps of a byte each (80 00 = two bytes each)
  *  satellites: 96 bytes each (orbit.js)   repeaters: 32 bytes each, from south to north */
 "use strict";
-const ATLAS_AT = 0x14C000, ATLAS_MAX = 0x1FF000 - 0x14C000;
-const PLACE_ROOM = 8, ATLAS_SHORT = 0x1EF000 - 0x14C000;
+const ATLAS_AT = 0x14C000, ATLAS_MAX = 0x1FE000 - 0x14C000;      /* the 4 KB after it hold the radio's callsign, group and broadcast stations */
+const PLACE_ROOM = 8, ATLAS_SHORT = 0x1EE000 - 0x14C000;
 const SAT_ROOM = 8;                       /* places always kept for satellites, so that new orbits can go in without moving anything */
 const since2000 = d => Math.floor((d - Date.UTC(2000, 0, 1)) / 86400000);
 const bands = f => f >= 144e6 && f < 148e6 || f >= 222e6 && f < 225e6 || f >= 420e6 && f < 450e6 || f >= 462e6 && f < 468e6;
