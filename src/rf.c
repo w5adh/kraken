@@ -47,6 +47,8 @@ void rf_calibrate(void)
     mic = b[0] & 31;
     tone_level = b[1] & 127;
     dcs_level = b[2] & 127;
+    if (tone_level < 20 || tone_level > 110) tone_level = 63;      /* never measured: a code nobody can hear, or far too strong */
+    if (dcs_level < 20 || dcs_level > 110) dcs_level = 52;
     for (int i = 0; i < 2; i++) if (b[3 + i] && b[3 + i] < 64) gain[i] = b[3 + i];
     trim = b[6] > 16 ? 8 : b[6];         /* sixteen steps of half a part per million; 8 = none */
 }
@@ -156,6 +158,8 @@ int rf_strength(void)                    /* evened out between bands */
     return (rf_read(0x67) & 0x1FF) + (w < 0 ? 0 : w);
 }
 
+int rf_near(void) { return (rf_read(0x67) & 0x1FF) + 5 >= (levels(at) >> 8); }      /* within 2.5 dB of opening the squelch, or over it */
+
 int rf_open(const chan_t *c)
 {
     uint16_t s = rf_read(0x0C);
@@ -193,14 +197,19 @@ int rf_send(const chan_t *c)
     rf_write(0x38, (uint16_t)f);
     rf_write(0x39, (uint16_t)(f >> 16));
     rf_write(0x43, c->flags & CH_NARROW ? 0x4048 : 0x3028);
+    rf_write(0x59, 0x0020);              /* the message receiver off: this is a voice */
+    rf_write(0x58, 0x0000);
+    rf_write(0x70, 0x0000);
+    rf_write(0x52, (uint16_t)(rf_read(0x52) & 0x1FFF));       /* the end-of-talk bit off, as Baofeng's firmware does each time */
     if (c->tone >= 0x258) {
         rf_write(0x51, (uint16_t)(0x9000 | tone_level));
         rf_write(0x07, (uint16_t)(((uint32_t)c->tone * 20649u + 5000u) / 10000u));
         rf_write(0x07, 0x21CD);
         rf_write(0x52, 0x0292);
     } else if (c->tone) {
-        uint32_t w = dcs_word(c->tone);
-        rf_write(0x51, (uint16_t)(0x8000 | dcs_level));
+        int upside = c->tone > 105;      /* an inverted code goes out as the plain one with the chip turning it over, as Baofeng does it */
+        uint32_t w = dcs_word(upside ? c->tone - 105u : c->tone);
+        rf_write(0x51, (uint16_t)((upside ? 0xA000 : 0x8000) | dcs_level));
         rf_write(0x07, 0x0AD7);
         rf_write(0x08, (uint16_t)(w & 0xFFF));
         rf_write(0x08, (uint16_t)(0x8000 | w >> 12));

@@ -52,10 +52,14 @@ static int meaning(int raw)
     }
 }
 
+#define VM 19
 static void keys(uint32_t now)
 {
     static int8_t last = -1, sure = -1;
     static uint32_t since, again;
+#ifdef K5PLUS
+    static uint8_t held;                                  /* V/M: pressed, the VFO and back; held, the zones */
+#endif
     static uint8_t ptt = 0xFE, free;                      /* PTT must be seen let go once before it counts */
     int k = board_key();
     if (k != last) { last = (int8_t)k; since = now; }
@@ -63,7 +67,15 @@ static void keys(uint32_t now)
         sure = (int8_t)k;
         again = now + 500;
         int m = k < 0 ? -1 : meaning(k);
+#ifdef K5PLUS
+        if (held && k != VM) { held = 0; ui_key(&ui, KEY_VFO); }
+        if (k == VM) { held = 1; m = -1; }
+#endif
         if (m >= 0) ui_key(&ui, m);
+#ifdef K5PLUS
+    } else if (sure == VM) {
+        if (held && (int32_t)(now - again) >= 0) { held = 0; ui_key(&ui, KEY_ZONES); }
+#endif
     } else if (sure >= 0 && (int32_t)(now - again) >= 0) {
         int m = meaning(sure);
         again = now + 120;
@@ -188,7 +200,7 @@ const char *link_facts(void)
 {
     static char s[256];
     static const uint8_t regs[] = { 0x00, 0x30, 0x38, 0x39, 0x67, 0x0C };
-    char *p = add(s, "KRAKEN 0.13.0 board M");
+    char *p = add(s, "KRAKEN 0.13.1 board M");
     p = add_n(p, board == BOARD_M4 ? 4 : 0, 10);
     p = add(p, " mhz ");
     p = add_n(p, board_mhz(), 10);
@@ -223,6 +235,16 @@ const char *link_facts(void)
     p = add_n(p, atlas_day, 10);
     p = add(p, " sats ");
     p = add_n(p, atlas_sats, 10);
+#ifndef K5PLUS
+    p = add(p, " fm ");
+    p = add_n(p, fm_facts[0], 16);
+    *p++ = ' ';
+    p = add_n(p, fm_facts[1], 16);
+    *p++ = ' ';
+    p = add_n(p, fm_facts[2], 16);
+    *p++ = ' ';
+    p = add_n(p, fm_deaf, 10);
+#endif
     p = add(p, " wx ");
     p = add_n(p, ui.wx_meter ? ui.wx_chan + 1u : 0, 10);
     for (int i = 0; i < 6; i++) { *p++ = ' '; p = add_n(p, guard_facts[i], 10); }

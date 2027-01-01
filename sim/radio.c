@@ -156,7 +156,7 @@ static int mail_due(void)                                 /* has a whole message
 static int fm_ck, fm_io, fm_n, fm_byte, fm_dir, fm_bit, fm_at = 0;
 static uint16_t fm_reg[16];
 static double fm_seek_at;
-static int fm_out = 1;
+static int fm_out = 1, fm_id;
 static int fm_stations[12], fm_stations_n;
 static uint32_t fm_status(void)
 {
@@ -175,6 +175,7 @@ static void fm_put(int i, int v)
 {
     int r = 2 + i / 2;
     fm_reg[r] = (uint16_t)(i & 1 ? (fm_reg[r] & 0xFF00) | v : (fm_reg[r] & 0xFF) | v << 8);
+    if (i == 1 && (fm_reg[2] & 2)) { memset(fm_reg, 0, sizeof fm_reg); fm_at = 0; }      /* reset */
     if (i == 1 && (fm_reg[2] & 0x100)) fm_seek_at = now();
     if (i == 3) { if ((fm_reg[3] & 0x3F) != 0x18) die("broadcast chip set to another band", fm_reg[3]); fm_at = (fm_reg[3] >> 6) + 760; fm_seek_at = 0; }
 }
@@ -188,8 +189,8 @@ static void fm_wire(int ck, int d, int was_ck, int was_d, int mine)        /* mi
         if (fm_bit == 8 && fm_dir && fm_n && mine && d) fm_dir = 2;
     } else {
         if (++fm_bit == 8) {
-            if (!fm_n) { fm_dir = fm_byte & 1; if ((fm_byte & 0xFE) != 0x20) { fm_n = -1; return; } s = fm_status(); fm_out = 0; }
-            else if (!fm_dir) { fm_put(fm_n - 1, fm_byte & 255); fm_out = 0; }
+            if (!fm_n) { fm_dir = fm_byte & 1; if ((fm_byte & 0xFC) != 0x20) { fm_n = -1; return; } fm_id = fm_byte >> 1 & 1; s = fm_id ? 0x58040000u : fm_status(); fm_out = 0; }
+            else if (!fm_dir) { if (!fm_id) fm_put(fm_n - 1, fm_byte & 255); fm_out = 0; }
             else fm_out = 1;
         } else if (fm_bit == 9) { fm_bit = 0; fm_byte = 0; fm_n++; fm_out = 1; }
         if (fm_dir == 1 && fm_n && fm_bit < 8) { fm_out = (int)(s >> 31); s <<= 1; }
@@ -261,6 +262,7 @@ static int level(void)                   /* of the sound: speech wanders, data a
     if (k == 3) return 12;
     return 40 + (int)((steps / 288000 * 7919) % 37);
 }
+static double lazy;                                       /* ms the squelch takes to open for a weak signal */
 static uint16_t rf_value(int r)
 {
     ev_t *e = heard();
@@ -275,7 +277,7 @@ static uint16_t rf_value(int r)
     if (r == 0x67) return (uint16_t)s;
     if (r == 0x0C) {
         uint16_t v = (fsk.flags & rf[0x3F]) != 0 || ((rf[0x3F] & 0xA000) && rf[0x72] == 0x3065 && mail_due());
-        if (now() - tuned > 8 && s >= rf[0x78] >> 8) v |= 2;
+        if (now() - tuned > (s < (rf[0x78] >> 8) + 12 && lazy ? lazy : 8) && s >= rf[0x78] >> 8) v |= 2;
         if ((v & 2) && e && e->z >= 600 && (rf[0x51] & 0x9000) == 0x9000 && now() - listening > 120 && now() - e->a > 120) {
             double hz = rf[0x07] / 20.6488 * 10, want = e->z;
             if (hz > want * 0.995 && hz < want * 1.005) v |= 1 << 10;
@@ -484,16 +486,46 @@ static int pc_byte(void)                 /* the PC sends, waiting for an answer 
 {
     static long mark = -1, seen;
     static double since;
-    if (host_at >= host_n || now() < 1.0 || now() - tx_ready <= BYTE_MS) return 0;
+    if (host_at >= host_n || now() < (host_gap < 0 ? 2500 : 1) || now() - tx_ready <= BYTE_MS) return 0;
     if (host_gap >= 0) return !host_gap || host_at % host_gap || now() - tx_ready > 0.3;
     if (host_at < -host_gap || (host_at + host_gap) % 68) { seen = sent; since = now(); return 1; }
     if (host_at != mark) { if (sent > seen || now() - since > 900) mark = host_at; }
     return host_at == mark;
 }
 static int wrote_pc;
+/* ---- the Places page itself (sendAtlas in site/cable.js) on a cable that keeps its own time: a byte nobody fetched before the next one is gone ---- */
+static struct { int on, state, n, at, have, lost, tries, fails, greeted, stop, slow; double t, next, until; uint8_t out[80], byte; long block, blocks; uint8_t *data; } pg;
+static void page_say(const uint8_t *p, int n) { memcpy(pg.out, p, (size_t)n); pg.n = n; pg.at = 0; pg.next = now() + 1 + (steps & 7) / 8.0; pg.until = now() + 1500 + (pg.slow && n == 16 ? 480 : 0); }
+static void page_next(void)
+{
+    if (!pg.greeted) { pg.state = 1; page_say((const uint8_t *)"PROGRAMCOLORPROU", 16); return; }
+    if (pg.block >= pg.blocks) { pg.state = 9; pg.t = now(); return; }
+    long o = pg.block && pg.block < pg.blocks - 1 ? pg.block * 64 : 0, a = 0x14C000 + o;
+    uint8_t b[68] = { 'X', (uint8_t)(a >> 16), (uint8_t)(a >> 8), (uint8_t)a };
+    if (pg.block) memcpy(b + 4, pg.data + o, 64);         /* an empty first block, the rest, and the first block last */
+    pg.state = 2;
+    page_say(b, 68);
+}
+static void page_ack(int c) { if (c != 6 || (pg.state != 1 && pg.state != 2) || pg.at < pg.n) return; wrote_pc = 1; if (pg.state == 1) { pg.greeted = 1; if (pg.slow) { pg.state = 0; pg.n = pg.at = 0; pg.t = now() + 430; return; } } else { pg.block++; pg.tries = 0; } page_next(); }
+static void page_run(void)
+{
+    double t = now();
+    if (!pg.on || pg.state == 9 || t < pg.t) return;
+    if (pg.state == 0) page_next();
+    while (pg.at < pg.n && t >= pg.next) { if (pg.have) pg.lost++; pg.byte = pg.out[pg.at++]; pg.have = 1; pg.next += pg.slow && pg.state == 1 ? 30 : BYTE_MS; }
+    if (pg.at >= pg.n && t > pg.until) {
+        printf("  page: no answer to %s %ld at %.0f ms (%d bytes lost so far)\n", pg.greeted ? "block" : "the greeting before block", pg.block, t, pg.lost);
+        pg.fails++;
+        if (++pg.tries > 4) { printf("  page: gave up\n"); pg.stop = 1; pg.state = 9; return; }
+        pg.greeted = pg.state = pg.n = pg.at = 0;
+        pg.t = t + 6550;
+    }
+}
 static int cable_ready(void)
 {
     if (m0 && (reg[A][0] >> 20 & 3) != 2) return 0;       /* PA10 must still belong to the serial port */
+    page_run();
+    if (pg.have) return 1;
     if (pc_byte()) return 1;
     for (int i = 0; i < nev; i++) if (ev[i].k == 'u' && now() >= ev[i].a + cable_n * 0.4 && cable_n < 10) return 1;
     return 0;
@@ -535,7 +567,7 @@ static void gps_run(void)
         if (g_next < t) g_next = t;       /* never sooner than the last byte allows */
     }
     if (g_at < g_n && t >= g_next) {
-        if (good) { if (g_have) { g_lost++; if (getenv("LOST")) printf("lost at %x from %x at %.0f\n", R[15], R[14], t); } g_byte = (uint8_t)g_line[g_at]; g_have = 1; g_gap = t; }
+        if (good) { if (g_have && !wrote_pc) { g_lost++; if (getenv("LOST")) printf("lost at %x from %x at %.0f\n", R[15], R[14], t); } g_byte = (uint8_t)g_line[g_at]; g_have = 1; g_gap = t; }
         g_at++;
         g_next += 10000.0 / 9600;
     }
@@ -664,6 +696,7 @@ static uint32_t rd(uint32_t a, int n)
     if (a == 0xE000E018) return tick_on ? 0xFFFFFF - (uint32_t)(steps & 0xFFFFFF) : 0;
     if (a == (NEW ? 0x4001381Cu : 0x40013800u)) return (cable_ready() ? 0x20u : 0) | (now() >= tx_ready ? 0x80u : 0);
     if (a == (NEW ? 0x40013824u : 0x40013804u)) {
+        if (pg.have) { pg.have = 0; return pg.byte; }
         if (pc_byte()) { if (host[host_at] == 'W' || host[host_at] == 'X') wrote_pc = 1; return host[host_at++]; }
         static const uint8_t m[10] = { 0x55, 0xAA, 0xAA, 0x42, 0, 0, 0, 0x83, 0xF4, 0xEF };
         return cable_ready() ? m[cable_n++] : 0;
@@ -675,6 +708,7 @@ static uint32_t rd(uint32_t a, int n)
 static void finish(const char *how)
 {
     int left = 0;
+    if (pg.on) { printf("  page: %ld of %ld blocks, %d times without an answer, %d bytes lost\n", pg.block, pg.blocks, pg.fails, pg.lost); if (pg.block < pg.blocks) failed = 1; }
     if (save_to) { FILE *f = fopen(save_to, "wb"); fwrite(nor, 1, save_all ? sizeof nor : 65536, f); fclose(f); }
     if (tx_file) fclose(tx_file);
     if (g_read) printf("  GPS: %ld bytes read, %ld waited over 0.35 of their 1.04 ms, %d lost\n", g_read, g_slow, g_lost);
@@ -741,6 +775,7 @@ static void wr(uint32_t a, uint32_t v, int n)
     if (a == (NEW ? 0x40013828u : 0x40013804u)) {
         if (m0 && (reg[A][0] >> 18 & 3) != 2) die("sent without the serial pin", a);
         if (tx_file) fputc((int)(v & 255), tx_file);
+        if (pg.on) page_ack((int)(v & 255));
         sent++;
         tx_ready = now() + BYTE_MS;
         return;
@@ -926,7 +961,13 @@ static void look(void)
             int tone = f && (rf[0x51] & 0x9000) == 0x9000 ? 1 : f && (rf[0x51] & 0x8000) ? 2 : 0;
             int want = ev[i].z >= 600 ? 1 : ev[i].z ? 2 : 0;
             ev[i].done = 1;
-            if (tone == 2 && ((uint32_t)dcs_lo != (dcs_word(ev[i].z) & 0xFFF) || (uint32_t)dcs_hi != dcs_word(ev[i].z) >> 12)) tone = 9;
+            if (tone == 2) {                              /* what goes out: turned over by the chip if bit 13 says so; and loud enough to be heard */
+                uint32_t out = ((uint32_t)dcs_hi << 12 | (uint32_t)dcs_lo) & 0x7FFFFF;
+                if (rf[0x51] >> 13 & 1) out ^= 0x7FFFFF;
+                if (out != dcs_word(ev[i].z) || rf[0x07] != 0xAD7) tone = 9;
+            }
+            if (tone && ((rf[0x51] & 127) < 20 || (rf[0x52] & 0x8000))) tone = 8;
+            if (f && (rf[0x59] & 0x1000)) tone = 7;      /* the data receiver still on */
             if (f != ev[i].x || !path || (amp() ? w : 0) != ev[i].y || tone != want || (f && lvl(spk))) {
                 printf("  FAILED at %.0f ms: transmitting on %u, power %04x, tone kind %d, path %d; wanted %u, %04x, %d\n", t, f, w, tone, path, ev[i].x, ev[i].y, want);
                 failed = 1;
@@ -992,6 +1033,17 @@ int main(int c, char **v)
         else if (!strcmp(k, "put")) { char n6[90]; unsigned at; sscanf(line, "%*s %x %89s", &at, n6); FILE *h = fopen(n6, "rb"); if (!h || !fread(nor + at, 1, sizeof nor - at, h)) return 2; fclose(h); continue; }
         else if (!strcmp(k, "saveall")) { static char n5[90]; sscanf(line, "%*s %89s", n5); save_to = n5; save_all = 1; continue; }
         else if (!strcmp(k, "save")) { static char n3[90]; sscanf(line, "%*s %89s", n3); save_to = n3; continue; }
+        else if (!strcmp(k, "lazy")) { sscanf(line, "%*s %lf", &lazy); continue; }
+        else if (!strcmp(k, "page")) {                     /* page T FILE */
+            char n1[90];
+            sscanf(line, "%*s %lf %89s %d", &pg.t, n1, &pg.slow);      /* FILE 1: as the page does it since 0.13.1 */
+            FILE *h = fopen(n1, "rb");
+            pg.data = calloc(1, 1 << 20);
+            pg.blocks = ((long)fread(pg.data, 1, 1 << 20, h) + 63) / 64 + 1;
+            fclose(h);
+            pg.on = 1;
+            continue;
+        }
         else if (!strcmp(k, "pc")) {
             char n1[90], n2[90];
             sscanf(line, "%*s %89s %89s", n1, n2);

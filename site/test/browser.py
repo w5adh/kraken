@@ -34,7 +34,7 @@ function got(bytes){
         R.flash.fill(255,0x1000+i*1024,0x1000+Math.min(i+2,120)*1024);R.flash.set(p,0x1000+i*1024);expect++;
         if(R.lose&&i===R.lose){R.lose=0;continue}
         send(frame(3,6))}
-      else if(f[1]===0x45){const s=Array.from(R.flash.subarray(0x1000,0x1000+70000),b=>String.fromCharCode(b)).join('');R.kind=s.includes('KRAKEN BACKUP 1')?'backup':s.includes('KRAKEN 0.13.0 board')?'kraken':'rebuilt';R.run=R.kind;R.window=performance.now()+260}
+      else if(f[1]===0x45){const s=Array.from(R.flash.subarray(0x1000,0x1000+70000),b=>String.fromCharCode(b)).join('');R.kind=s.includes('KRAKEN BACKUP 1')?'backup':s.includes('KRAKEN 0.13.1 board')?'kraken':'rebuilt';R.run=R.kind;R.window=performance.now()+260}
       continue}
     if(loader&&R.run==='loader'){q.shift();continue}
     if(R.run==='backup'){if(q[0]!==0x4B){q.shift();continue}if(q.length<6)return;const f=q.splice(0,6),a=f[2]|f[3]<<8|f[4]<<16,c=f[1];
@@ -42,7 +42,7 @@ function got(bytes){
       let d;if(c===105)d=[...new TextEncoder().encode('KRAKEN BACKUP 1\0'),0x41,0xC2,0x0F,0x41,0x20,0x40,0x15,0];else d=[...(c===102?R.flash:R.nor).subarray(a,a+256)];
       if(R.flaky&&c===115&&a===0x300)d[5]^=Math.random()*255|1;
       const b=[c,f[2],f[3],f[4],...d],k=cr(b);send([0x4B,0x44,...b,k>>8,k&255]);continue}
-    if(R.run==='kraken'&&q[0]===63){q.shift();const at=0x14C000,have=String.fromCharCode(...R.nor.subarray(at,at+8))==='KRAKATL1'?R.nor[at+16]|R.nor[at+17]<<8:0;send(new TextEncoder().encode('KRAKEN 0.13.0 board M4 mhz 96 channels 3 screen 1 chip 0 0 key 0 mv 7900 atlas '+have+' 9861 sats '+(have?R.nor[at+18]:0)+' wx 0\r\n'));continue}
+    if(R.run==='kraken'&&q[0]===63){q.shift();const at=0x14C000,have=String.fromCharCode(...R.nor.subarray(at,at+8))==='KRAKATL1'?R.nor[at+16]|R.nor[at+17]<<8:0;send(new TextEncoder().encode('KRAKEN 0.13.1 board M4 mhz 96 channels 3 screen 1 chip 0 0 key 0 mv 7900 atlas '+have+' 9861 sats '+(have?R.nor[at+18]:0)+' wx 0\r\n'));continue}
     if(R.run!=='stock'&&R.run!=='kraken'){q.shift();continue}
     if(q[0]===80){if(q.length<16)return;const s=String.fromCharCode(...q.splice(0,16));if(s==='PROGRAMCOLORPROU')send([6]);continue}
     if(q[0]===70){q.shift();send(new Uint8Array(16).fill(1));continue}
@@ -60,7 +60,7 @@ const F=window.fetch;window.fetch=async(u,o)=>{if(String(u).includes('kraken-cou
 """
 DIST = HERE + "/../../docs/"
 SITE = "https://w5adh.github.io/kraken/"
-KINDS = {"html": "text/html; charset=utf-8", "json": "application/manifest+json", "js": "text/javascript", "css": "text/css", "png": "image/png", "svg": "image/svg+xml", "ttf": "font/ttf", "bin": "application/octet-stream"}
+KINDS = {"html": "text/html; charset=utf-8", "json": "application/manifest+json", "js": "text/javascript", "css": "text/css", "png": "image/png", "webp": "image/webp", "svg": "image/svg+xml", "ttf": "font/ttf", "bin": "application/octet-stream"}
 
 
 def serve(r):
@@ -117,7 +117,7 @@ with sync_playwright() as pw:
     p = start(b, at="index.html")
     p.wait_for_selector("#count:not([hidden])")
     assert p.inner_text("#count") == "3 installs so far: 2 UV-17 Pro GPS, 1 uv-32", p.inner_text("#count")
-    assert "v0.13.0" in p.inner_text(".rel") and "2027" in p.inner_text(".rel")
+    assert "v0.13.1" in p.inner_text(".rel") and "2027" in p.inner_text(".rel")
     p.evaluate("document.querySelectorAll('img').forEach(i=>i.loading='eager')"); p.wait_for_load_state("networkidle")
     assert p.evaluate("[...document.images].every(i=>i.naturalWidth>0)"), "a picture is missing"
     m = p.context.new_cdp_session(p); m.send("Page.enable"); got = m.send("Page.getAppManifest"); assert got.get("data") and not got["errors"], got
@@ -155,7 +155,7 @@ with sync_playwright() as pw:
     p.evaluate("R.lose=20;R.fail=40")
     p.click("#bIns"); said(p, "m4", "found 3 channels", 90000)
     assert flash(p)[0x1000:0x1000 + len(kraken)] == kraken
-    assert ["POST", "/hit?model=uv17progps&version=0.13.0"] in p.evaluate("R.hits")
+    assert ["POST", "/hit?model=uv17progps&version=0.13.1"] in p.evaluate("R.hits")
     p.wait_for_function("!s4.inert"); p.click("#bIns"); p.wait_for_timeout(500); said(p, "m4", "found 3 channels", 90000)
     p.wait_for_function("R.hits.filter(h=>h[0]==='POST').length===2")
     assert p.evaluate("R.hits.filter(h=>h[0]==='POST')[1][1]").endswith("&update=1")

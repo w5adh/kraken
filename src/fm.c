@@ -10,6 +10,9 @@
 
 static void w(int ck, int d) { board_fm_wire(ck, d); delay_us(5); }      /* d: 2 = let go, so that the chip can answer */
 
+uint16_t fm_facts[3];                    /* for the PC: the chip's number, and its two status registers: tuned, and how strong */
+uint8_t fm_deaf;                         /* how many bytes it did not say it heard */
+
 static int byte(int v)                   /* 0 to 255 is sent; -1 reads one and wants more, -2 reads the last */
 {
     int got = 0;
@@ -22,6 +25,7 @@ static int byte(int v)                   /* 0 to 255 is sent; -1 reads one and w
     int a = v >= 0 ? 2 : v == -2;
     w(0, a);
     w(1, a);
+    if (v >= 0 && board_fm_read() && fm_deaf < 255) fm_deaf++;      /* it pulls the wire down to say it heard */
     w(0, a);
     board_service();                     /* the GPS and the cable wait for nobody */
     return got;
@@ -36,6 +40,29 @@ static void chip(uint16_t how, int freq) /* freq in 0.1 MHz; 0 = only the first 
     for (int i = 0; i < (freq ? 4 : 1); i++) { byte(r[i] >> 8); byte(r[i] & 255); }
     end();
 }
+
+#ifndef K5PLUS
+static void wake(void)                   /* whatever it was in the middle of is over, and it starts afresh */
+{
+    fm_deaf = 0;
+    for (int i = 0; i < 10; i++) { w(0, 1); w(1, 1); }
+    begin(0x20);
+    byte(0);
+    byte(2);                             /* reset, in register 2 */
+    end();
+}
+
+static void number(void)                 /* register 0, by its other address: read only to be told */
+{
+    begin(0x22);
+    byte(0);
+    w(0, 1);
+    begin(0x23);
+    int v = byte(-1) << 8;
+    fm_facts[0] = (uint16_t)(v | byte(-2));
+    end();
+}
+#endif
 
 static uint32_t status(void)
 {
@@ -60,6 +87,10 @@ void fm_poll(ui_t *u, uint32_t now)
         at = 0;
         return;
     }
+#ifndef K5PLUS
+    if (!on) { wake(); on = 3; t = now; return; }
+    if (on == 3) { if (now - t < 60) return; number(); on = 0; }
+#endif
     if (!on || (on == 1 && now - t > 100) || (on == 2 && at != u->fm_at)) {      /* twice at the start: its clock needs a moment */
         at = u->fm_at;
         chip(loud ? PLAY : MUTE, at);
@@ -73,6 +104,8 @@ void fm_poll(ui_t *u, uint32_t now)
     if (on != 2 || now - looked < 100) return;
     looked = now;
     uint32_t s = status();
+    fm_facts[1] = (uint16_t)(s >> 16);
+    fm_facts[2] = (uint16_t)s;
     int m = (int)(s >> 9 & 127) / 6;
     u->fm_meter = (uint8_t)(m > 10 ? 10 : m);
     u->fm_station = s >> 8 & 1;

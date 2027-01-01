@@ -35,7 +35,7 @@ int main(void)
     u.day = 9862; u.utc = 64800; u.timed = 1;
     srand(1);
     for (n = 0; n < 3000000; n++) {
-        int k = rand() % 3 ? rand() % KEY_DIGIT : KEY_DIGIT + rand() % 10;
+        int k = rand() % 3 ? rand() % KEY_DIGIT : KEY_DIGIT + rand() % 11;
         static int walk = -1;                             /* now and then straight to a row of the menu, so that every screen gets its share */
         if (walk < 0 && u.screen == SC_HOME && rand() % 3 == 0) { walk = rand() % 16; k = KEY_OK; }
         else if (walk >= 0) { k = walk ? KEY_DOWN : KEY_OK; walk = u.screen == SC_MENU ? walk - 1 : -1; }

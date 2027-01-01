@@ -6,6 +6,7 @@ files, and run this again. The counter picks up the new model by itself. "protoc
 with another kind of loader needs its own code in cable.js first. For a new version, change "version" and "date".
 """
 import base64, datetime, glob, hashlib, html, json, os, re, shutil, sys
+import radios as drawings
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 read = lambda p: open(p, encoding="utf-8").read()
@@ -49,7 +50,7 @@ FEATURES = [
     ("near", "Near me", "The closest repeaters, with distance and direction, from anywhere in the US and with no phone. One press tunes one, with its offset and tone."),
     ("group", "My group", "Your radio sends your callsign and position in a short burst, and friends with Kraken see how far away you are and which way. Send it by hand, after you talk, or every five minutes. New, and not yet tried between real radios."),
     ("fm", "FM radio", "Listen to broadcast stations while you wait. It goes quiet for a call, then comes back. Seek finds the next station, and nine fit on the number keys."),
-    ("type", "Type a frequency", "Press the number keys on the home screen, and the radio is there. Talk on it, give it an offset and a tone, or save it."),
+    ("type", "Type a frequency", "Press the number keys on the home screen, and the radio is there. Step up and down from it, talk on it, give it an offset and a tone, or save it. On the UV-K5 Plus, V/M switches between it and your channels."),
     ("edit", "Edit channels on the radio", "Change a name, frequency, tone, power or width, add a channel to any zone, or delete one. No computer needed."),
     ("name", "Easy-to-read channel names", "The channel name gets the most room on every screen, with the frequency in smaller type below. Callsign and town names are split so both can be read."),
     ("dual", "Dual watch", "Two channels on the home screen, and the radio listens to both. Blue, or A/B on the UV-K5 Plus, switches between them. A side key watches just one."),
@@ -69,14 +70,26 @@ FEATURES = [
     ("cable", "Codeplug editor", "Read and write channels in your browser. It opens Baofeng CPS and CHIRP files."),
     ("try", "Emulator", "Try every screen here before you install, with your own channels if you like.")]
 SCREENS = [("startup", "Startup", "Shows the version as the radio starts"), ("home", "Home", "Both sides at once, with the active one lit"), ("receiving", "Receiving", "Who's calling, how long and how strong"), ("transmitting", "Transmitting", "Turns orange while you talk"),
-           ("globe", "Satellite", "Orange is the part of the path where you can hear it"), ("sky", "Where to point", "The same pass across your sky"), ("sats", "Satellites", "The next passes, soonest first"), ("alert", "Weather warning", "A sample warning. NOAA's announcer follows the siren"), ("fm", "FM radio", "The dial slides under the needle, with your saved stations on it"), ("group", "My group", "A sample friend, how far and which way"), ("type", "Type a frequency", "On the home screen, just press the numbers"), ("edit", "Edit a channel", "Here, one that was typed in"), ("near", "Near me", "Sample repeaters around a sample position"), ("storm", "Storm Watch", "Your county, the NOAA station and the last alert"),
-    ("listen", "Listen only", "What the talk key does on a locked channel"), ("quick", "Quick menu", "Star, then a number"), ("single", "Single watch", "SK2 switches between one channel and two"), ("menu", "Menu", "Sixteen items, four to a page"), ("channels", "Channels", "Pick a channel, or lock it"), ("zones", "Zones", "Shows how many channels each holds"), ("missed", "Missed calls", "Which channels, how many calls and when"), ("gps", "GPS", "Shown with a sample position"), ("clock", "Clock", "Time zones and 24-hour time"), ("screen", "Screen", "When to dim and when to go dark"), ("scope", "Band scope", "Sample signals around 2M CALLING")]
-K5 = [("k5-home", "Home", "More room for names than on the UV-17 Pro GPS"), ("k5-alert", "Weather warning", "A sample warning, which flashes while the siren sounds"), ("k5-flood", "Two-word warnings", "Another sample"), ("k5-places", "Places", "Pick where you are"), ("k5-name", "Naming a channel", "With the number keys"), ("k5-set", "Set the time", "For when there's no computer around"), ("k5-globe", "Satellite", "The same live globe and countdown")]
+           ("scope", "Band scope", "Sample signals around 2M CALLING"), ("globe", "Satellite", "Orange is the part of the path where you can hear it"), ("sky", "Where to point", "The same pass across your sky"), ("sats", "Satellites", "The next passes, soonest first"),
+           ("alert", "Weather warning", "A sample warning. NOAA's announcer follows the siren"), ("fm", "FM radio", "The dial slides under the needle, with your saved stations on it"), ("group", "My group", "A sample friend, how far and which way"), ("type", "Type a frequency", "On the home screen, just press the numbers"),
+           ("edit", "Edit a channel", "Here, one that was typed in"), ("near", "Near me", "Sample repeaters around a sample position"), ("storm", "Storm Watch", "Your county, the NOAA station and the last alert"), ("listen", "Listen only", "What the talk key does on a locked channel"),
+           ("quick", "Quick menu", "Star, then a number"), ("single", "Single watch", "SK2 switches between one channel and two"), ("menu", "Menu", "Sixteen items, four to a page"), ("channels", "Channels", "Pick a channel, or lock it"),
+           ("zones", "Zones", "Shows how many channels each holds"), ("missed", "Missed calls", "Which channels, how many calls and when"), ("gps", "GPS", "Shown with a sample position"), ("clock", "Clock", "Time zones and 24-hour time")]
+K5 = [("k5-home", "Home", "More room for names than on the UV-17 Pro GPS"), ("k5-alert", "Weather warning", "A sample warning, which flashes while the siren sounds"), ("k5-flood", "Two-word warnings", "Another sample"), ("k5-places", "Places", "Pick where you are"),
+           ("k5-name", "Naming a channel", "With the number keys"), ("k5-set", "Set the time", "For when there's no computer around")]
 COLORS = "Abyss,Blood Tide,Kelp,Treasure,Deep Violet,Ice,Sandbar,Ink,Night Watch,Daylight".split(",")
-fig = lambda f, n, t="": '<figure><img src="static/img/%s.png" width="480" height="384" loading="lazy" alt="%s">%s</figure>' % (f, html.escape(n + (" screen" if t else " color scheme")), "<figcaption>%s%s</figcaption>" % (n, "<span>%s</span>" % t if t else ""))
+def fig(f, n, t=""):                                       # a screen opens in full size when pressed
+    pic = '<img src="static/img/%s.webp" width="960" height="768" loading="lazy" alt="%s">' % (f, html.escape(n + (" screen" if t else " color scheme")))
+    return "<figure>%s<figcaption>%s%s</figcaption></figure>" % ('<a href="static/img/%s.webp">%s</a>' % (f, pic) if t else pic, n, "<span>%s</span>" % t if t else "")
+
 kraken = read("pages/kraken.svg")
+
+
+LINEUP = '<ul class="lineup">%s</ul>' % "".join('<li class="%s"><div class="ht">%s</div><strong>%s</strong><span>%s</span></li>' % (c, drawings.draw(d, p and "static/img/%s.webp" % p, kraken), n, "Available" if p else "Coming soon") for c, d, n, p in (
+    ("now", "uv17", "UV-17 Pro GPS", "home"), ("now", "k5plus", "UV-K5 Plus", "k5-home"), ("soon", "uv21", "UV-21", ""), ("soon", "uv22", "UV-22", ""), ("soon", "mini", "UV-5R Mini", "")))
 home = read("pages/home.html")
 for mark, text in {
+    "LINEUP": LINEUP,
     "KRAKEN": kraken.replace("<svg ", '<svg aria-hidden="true" '), "VERSION": top["version"], "REPO": config["repo"],
     "FEATURES": "".join('<div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="%s"/></svg><h3>%s</h3><p>%s</p></div>' % (I[i], t, d) for i, t, d in FEATURES),
     "SCREENS": "".join(fig(*s) for s in SCREENS), "K5": "".join(fig(*s) for s in K5), "COLORS": "".join(fig("color-" + c.lower().replace(" ", "-"), c) for c in COLORS),

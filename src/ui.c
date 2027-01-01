@@ -210,11 +210,16 @@ static void header(const char *title, const char *right)
 
 static void whole_kraken(int x, int y, int w, int h, const uint8_t *bits, uint16_t c) { gfx_mask(MID - KRAKEN_W / 2 + x, 3 + y, w, h, bits, c); }
 
-static void draw_start(void)
+static void logo(void)
 {
     whole_kraken(BODY_BOX, BODY_SIZE, kraken_body, T->acc);
     whole_kraken(DARK_BOX, DARK_SIZE, kraken_dark, T->bg);
     whole_kraken(EYE_BOX, EYE_SIZE, kraken_eye, T->hot);
+}
+
+static void draw_start(void)
+{
+    logo();
     gfx_mask(MID - WORD_W / 2, 81, WORD_W, WORD_H, kraken_word, T->text);
     gfx_textc(&font_small, MID, 112, T->acc, KRAKEN_VERSION);
 }
@@ -283,12 +288,13 @@ static void home_single(const ui_t *u)                    /* one channel, the wh
 
 static void draw_home(const ui_t *u)
 {
-    status_bar(u);
     if (u->pc) {
-        gfx_textc(&font_town, MID, 48, T->text, "Connected to PC");
-        gfx_textc(&font_small, MID, 72, T->mut, "Don't unplug the cable");
+        logo();
+        gfx_textc(&font_town, MID, 83, T->text, "Connected to PC");
+        gfx_textc(&font_small, MID, 108, T->mut, "Don't unplug the cable");
         return;
     }
+    status_bar(u);
     if (u->no_channels) {
         gfx_textc(&font_town, MID, 48, T->text, "No channels found");
         gfx_textc(&font_small, MID, 72, T->mut, "Load them from your PC");
@@ -311,6 +317,7 @@ static void draw_call(const ui_t *u)
     gfx_rrect(LEFT, 17, WIDE, 71, 8, fill);
     char *p = put(s, tx ? "Transmitting " : locked ? u->refused == REF_TIME ? "Stopped " : "Listen only " : "Receiving ");
     put(p, side ? "B" : "A");
+    if (!tx && !locked && u->flipped && u->now - u->flipped < 2500) put(s, u->single ? "Single watch" : "Dual watch");
     gfx_text(&font_small, INK, 20, T->bg, s);
     if (!locked) {
         clock2(s, u->seconds / 60, u->seconds % 60, 1);
@@ -682,9 +689,9 @@ static void draw_tuned(const ui_t *u)                     /* listening to what t
 {
     char s[24];
     uint16_t fill = u->live ? T->acc : T->panel, ink = u->live ? T->bg : T->text;
-    header(u->live ? "Receiving" : "Tuned", u->tune_find ? NO ": back" : GO ": save");
+    header(u->live ? "Receiving" : u->tune_from == SC_TYPE ? "VFO" : "Tuned", u->tune_find ? NO ": back" : GO ": save");
     gfx_rrect(LEFT, 17, WIDE, 71, 8, fill);
-    gfx_text(&font_small, INK, 20, ink, u->tune_from == SC_NEAR ? "Repeater near you" : u->tune_from == SC_STORM ? "NOAA weather" : u->tune_from == SC_TYPE ? "Typed in" : u->tune_find ? "Finding it" : u->tune.tx ? "Saved channel" : "Not saved");
+    gfx_text(&font_small, INK, 20, ink, u->tune_from == SC_NEAR ? "Repeater near you" : u->tune_from == SC_STORM ? "NOAA weather" : u->tune_from == SC_TYPE ? "Up, Down: step" : u->tune_find ? "Finding it" : u->tune.tx ? "Saved channel" : "Not saved");
     name_line(INK, INK_W, 37, ink, u->tune.name);
     freq(s, u->tune.rx);
     gfx_text(&font_town, INK, 69, ink, s);
@@ -736,18 +743,18 @@ static void draw_near(const ui_t *u)
     header("Near me", s);
     atlas_rep(near[cur].id, &r);
     gfx_rrect(LEFT, 17, WIDE, 73, 8, T->hot);
-    gfx_text(&font_name, INK, 20, T->bg, r.call);
+    gfx_text(gfx_width(&font_name, r.call) <= INK_W ? &font_name : &font_long, INK, 18, T->bg, r.call);      /* the whole line is its own */
     miles(s, near[cur].tenths);
-    gfx_textr(&font_town, INK + INK_W, 24, T->bg, s);
-    gfx_text(&font_town, INK, 49, T->bg, r.town);
+    gfx_text(&font_town, INK, 46, T->bg, s);
+    gfx_text(&font_small, INK, 62, T->bg, r.town);
     p = s;
     freq(p, r.rx);
-    gfx_text(&font_small, INK, 71, T->bg, s);
+    gfx_text(&font_small, INK, 75, T->bg, s);
     if (r.tone >= 600) {
         p = num(s, r.tone / 10, 1);
         *p++ = '.';
         num(p, r.tone % 10, 1);
-        gfx_text(&font_small, INK + 54, 71, T->bg, s);
+        gfx_text(&font_small, INK + 54, 75, T->bg, s);
     }
     compass(LEFT + WIDE - 25, 65, 17, near[cur].bearing, T->bg, T->hot, T->bg, T->text);
     for (int i = 1; i < 3 && i < near_n; i++) {           /* the next two */
@@ -1272,6 +1279,7 @@ void ui_tick(ui_t *u, uint32_t now)
     places(u);
     sat_work(u);
     mail_work(u);
+    if (u->tuned && u->tune_from == SC_TYPE) vfo = u->tune;
     if (u->screen == SC_START || u->screen == SC_TX || u->screen == SC_LOCKED || u->storm_say || u->pc || (u->live && u->wake)) u->lit = now;
     static uint32_t sec;
     if (now / 1000 != sec || u->hour > 23) { sec = now / 1000; keep_time(u); }
@@ -1325,13 +1333,15 @@ int ui_light(const ui_t *u)
 void ui_key(ui_t *u, int key)
 {
 #ifdef K5PLUS
-    if (key == KEY_SIDE || key == KEY_ZONES || key == KEY_SCOPE) {        /* A/B, VM and BAND work from the home screen */
-        if (u->screen != SC_HOME) return;
+    if (key == KEY_SIDE || key == KEY_ZONES || key == KEY_SCOPE || key == KEY_VFO) {      /* A/B, V/M and BAND work from the home screen, also during a call */
+        int vfo = key == KEY_VFO && u->screen == SC_TUNED && u->tune_from == SC_TYPE;
+        if (u->screen != SC_HOME && u->screen != SC_RX && !vfo) return;
         if (!ui_light(u)) key = KEY_DOWN;                                 /* only lights the screen */
         else {
             u->touched = u->now | 1;
             u->lit = u->now;
-            if (key == KEY_SIDE) key = KEY_BACK;
+            if (key == KEY_VFO && !vfo) { vfo_start(u); return; }
+            if (key == KEY_SIDE || vfo) key = KEY_BACK;
             else {
                 u->menu = key == KEY_ZONES ? M_ZONES : M_SCOPE;
                 u->screen = SC_MENU;
@@ -1340,7 +1350,7 @@ void ui_key(ui_t *u, int key)
         }
     }
 #endif
-    if (key >= KEY_DIGIT && !ui_digits(u)) return;
+    if (key >= KEY_VFO || (key >= KEY_DIGIT && !ui_digits(u))) return;
     if (key >= KEY_1 && key < KEY_SIDE && u->screen != SC_QUICK && u->screen != SC_START && !(key == KEY_1 && u->screen == SC_STORM)) {
         if (key == KEY_2) key = KEY_UP;
         else if (key == KEY_5) key = KEY_OK;
@@ -1381,7 +1391,7 @@ void ui_key(ui_t *u, int key)
     if ((u->screen == SC_TUNED || u->screen == SC_SAT) && u->tuned && (key == KEY_BACK || key == KEY_SCAN || key == KEY_WATCH || key == KEY_QUICK)) { u->tuned = u->live = 0; u->changed++; }
     if ((key == KEY_SCAN || key == KEY_WATCH) && u->screen != SC_TX && u->screen != SC_LOCKED && u->screen != SC_START) {
         if (key == KEY_SCAN) { u->scanning ^= 1; u->monitor = 0; }   /* the side keys work from any screen */
-        else u->single ^= 1;
+        else { u->single ^= 1; u->flipped = u->now | 1; }
         u->theme = u->saved_theme;
         if (u->screen != SC_RX) u->screen = SC_HOME;
         return;
@@ -1411,6 +1421,7 @@ void ui_key(ui_t *u, int key)
     case SC_TUNED:
         if (key == KEY_BACK) u->screen = u->tune_from == SC_TYPE ? SC_HOME : u->tune_from;
         else if (key == KEY_OK && !u->tune_find && u->tune_from != SC_STORM) edit_start(u);
+        else if (u->tune_from == SC_TYPE) vfo_key(u, key);
         return;
     case SC_TYPE: type_key(u, key); return;
     case SC_EDIT: edit_key(u, key); return;

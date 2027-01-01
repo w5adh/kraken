@@ -6,8 +6,15 @@
 
 #define SETTLE 14                        /* ms from tuning to a trustworthy reading */
 #define TONE_WAIT 260                    /* ms to let a tone be recognized once there is a signal */
-#define DWELL 60                         /* ms on a quiet side in dual watch */
+#define DWELL 60                         /* ms on a quiet channel in a scan */
+#define WATCH 120                        /* ms on a quiet side in dual watch */
+#define LOOK 400                         /* ms where something is nearly strong enough: the squelch takes its time to open for a weak signal */
 #define HANG 2500                        /* ms to stay after a call before moving on */
+#ifdef K5PLUS
+#define FM_STILL 0
+#else
+#define FM_STILL u->fm                   /* on this board every retuning is heard as a pop in the broadcast sound, so it stays on the side in use */
+#endif
 #define TALK_MAX 180000                  /* ms: the longest single transmission */
 #define FADE 180                         /* ms without signal that ends a call */
 
@@ -222,7 +229,7 @@ void radio_poll(ui_t *u, uint32_t now)
         if (other) guard_stop(u);
         else if (guard_poll(u, now)) return;
         r.tuned = 0;
-        if (!u->single && !u->scanning && !u->tuned && !other) { go(u, r.side ^ 1, now); return; }
+        if (!u->single && !u->scanning && !u->tuned && !FM_STILL && !other) { go(u, r.side ^ 1, now); return; }
     }
     if (send(u, now)) return;
     if (u->screen == SC_START) return;
@@ -231,7 +238,7 @@ void radio_poll(ui_t *u, uint32_t now)
 
     if (u->trial == 1) { quiet(u, now); if (guard_poll(u, now)) { r.tuned = 0; return; } }
     if (!r.tuned) { go(u, u->active, now); return; }
-    if ((u->single || u->tuned) && r.side != u->active) { quiet(u, now); go(u, u->active, now); return; }
+    if ((u->single || u->tuned || FM_STILL) && r.side != u->active) { quiet(u, now); go(u, u->active, now); return; }
     if (r.zone != u->zone[r.side] || r.chan != u->chan[r.side]) {     /* the user moved this side */
         quiet(u, now);
         go(u, r.side, now);
@@ -268,13 +275,13 @@ void radio_poll(ui_t *u, uint32_t now)
     }
     /* A carrier whose tone is not known yet earns a longer look. */
     if (r.c.rx_tone && (rf_read(0x0C) & 2) && now - r.t_tune < TONE_WAIT) return;
-    if (now - r.t_tune < DWELL || (r.t_end && now - r.t_end < HANG)) return;
+    if (now - r.t_tune < (rf_near() ? LOOK : u->scanning ? DWELL : WATCH) || (r.t_end && now - r.t_end < HANG)) return;
     r.t_end = 0;
     if (!(u->tuned && u->tune_from == SC_SAT) && guard_poll(u, now)) { r.tuned = 0; return; }
     if (u->scanning) {
         scan_on(u);
         go(u, u->active, now);
-    } else if (!u->single && !u->tuned) go(u, r.side ^ 1, now);
+    } else if (!u->single && !u->tuned && !FM_STILL) go(u, r.side ^ 1, now);
 }
 
 int radio_live(void) { return r.live; }

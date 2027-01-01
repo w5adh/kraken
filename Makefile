@@ -39,7 +39,7 @@ build/sim/atlas.bin: sim/atlas_make.js site/orbit.js site/atlas.js site/data/cou
 	node sim/atlas_make.js $@
 site: build/kraken.bin build/backup.bin build/kraken.wasm build/k5plus.bin build/k5plus-art.bin build/k5plus.wasm
 	python3 site/build.py
-test: build/orbit build/lookup build/sim/atlas.bin build/gps_unit build/readback build/keys build/radio build/kraken.bin build/backup.bin
+test: build/orbit build/lookup build/sim/atlas.bin build/k5plus.bin build/k5plus-art.bin build/gps_unit build/readback build/keys build/radio build/kraken.bin build/backup.bin
 	build/orbit
 	build/lookup
 	build/keys
@@ -60,6 +60,7 @@ test: build/orbit build/lookup build/sim/atlas.bin build/gps_unit build/readback
 	python3 sim/light.py
 	python3 sim/sats.py
 	python3 sim/side.py
+	python3 sim/places.py
 test-k5: build/keys-k5 build/orbit build/radio build/kraken.bin build/sim/atlas.bin build/k5plus.bin build/k5plus-art.bin
 	build/keys-k5
 	python3 sim/hold.py
@@ -73,10 +74,11 @@ clean:
 # ---- the UV-K5 Plus: the same Kraken on another board; its lettering goes in the memory chip ----
 # its processor is a Cortex-M4, which runs Cortex-M0 code too: so the simulator can run the very same file
 K5FLAGS = --target=armv6m-none-eabi -mcpu=cortex-m0 -mthumb -Oz -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -Wall -Wextra -Wno-missing-field-initializers -Werror -std=gnu11 -DK5PLUS -Isrc
-ART_ID = 0x$(shell cat src/assets.c src/land.inc | sha256sum | cut -c1-8)u
+# every source counts: the words on the screens are in that chip too, and they move when any of them changes
+ART_ID = 0x$(shell cat $(sort $(DEP)) k5plus/board.c k5plus/k5plus.ld Makefile | sha256sum | cut -c1-8)u
 K5FLAGS += -DART_ID=$(ART_ID)
 K5SRC = $(filter-out src/board.c src/gps.c,$(SRC)) k5plus/board.c
-build/k5plus.elf: $(DEP) k5plus/board.c k5plus/k5plus.ld
+build/k5plus.elf: $(DEP) k5plus/board.c k5plus/k5plus.ld Makefile
 	$(CC) $(K5FLAGS) $(EXTRA) -nostdlib -fuse-ld=lld -Wl,--gc-sections -T k5plus/k5plus.ld $(K5SRC) -o $@
 build/k5plus.bin: build/k5plus.elf
 	llvm-objcopy -O binary -R .art $< $@

@@ -2,7 +2,7 @@
 
 int ui_digits(const ui_t *u)
 {
-    return (u->screen == SC_HOME && !u->pc) || u->screen == SC_TYPE || u->screen == SC_NAME || u->screen == SC_FM || u->screen == SC_SET;
+    return (u->screen == SC_HOME && !u->pc) || u->screen == SC_TYPE || u->screen == SC_NAME || u->screen == SC_FM || u->screen == SC_SET || (u->screen == SC_TUNED && u->tune_from == SC_TYPE);
 }
 
 /* ---- a frequency, digit by digit ---- */
@@ -56,8 +56,20 @@ static void clear_tune(ui_t *u)
     u->tune_find = 0;
 }
 
+static chan_t vfo;                                        /* the last frequency typed or stepped to, with its offset and tone, until the radio is switched off */
+
+static void vfo_at(ui_t *u, uint32_t f)
+{
+    clear_tune(u);
+    freq(u->tune.name, f);
+    u->tune.rx = u->tune.tx = f;
+    u->tune.flags = f < 13600000 ? CH_AM : 0;
+    listen_to(u, SC_TYPE);
+}
+
 static void fm_start(ui_t *u)
 {
+    if (u->tuned) { u->tuned = u->live = 0; u->changed++; }
     u->fm = 1;
     u->fm_seek = u->fm_save = 0;
     u->scanning = u->monitor = 0;
@@ -73,7 +85,7 @@ static void type_key(ui_t *u, int key)
     }
     if (key == KEY_BACK) {
         if (u->typed_n) u->typed_n--;
-        if (!u->typed_n) u->screen = u->type_for ? SC_EDIT : SC_HOME;
+        if (!u->typed_n) u->screen = u->type_for ? SC_EDIT : u->tuned ? SC_TUNED : SC_HOME;
         return;
     }
     if (u->type_for == FOR_TX && (key == KEY_UP || key == KEY_DOWN)) {    /* the usual offsets in the US */
@@ -100,12 +112,33 @@ static void type_key(ui_t *u, int key)
         u->screen = SC_EDIT;
         return;
     }
-    clear_tune(u);
-    freq(u->tune.name, f);
-    u->tune.rx = u->tune.tx = f;
-    u->tune.flags = f < 13600000 ? CH_AM : 0;
-    listen_to(u, SC_TYPE);
+    vfo_at(u, f);
 }
+
+static void vfo_key(ui_t *u, int key)                     /* on the VFO screen: the arrows step, and a number begins another frequency */
+{
+    chan_t *c = &u->tune;
+    if (key > KEY_DIGIT) { type_start(u, FOR_LISTENING); type_key(u, key); return; }
+    if (key != KEY_UP && key != KEY_DOWN) return;
+    uint32_t by = c->rx < 30000000 ? 500 : 1250, f = key == KEY_UP ? c->rx + by : c->rx - by;
+    if (!can_hear(f)) return;
+    if (c->tx) c->tx += f - c->rx;                        /* the offset stays */
+    c->rx = f;
+    c->flags = (uint8_t)((c->flags & ~CH_AM) | (f < 13600000 ? CH_AM : 0));
+    freq(c->name, f);
+    u->live = 0;
+    u->changed++;
+}
+
+#ifdef K5PLUS
+static void vfo_start(ui_t *u)                            /* where it was last, or on the channel in use */
+{
+    chan_t c;
+    if (vfo.rx) { u->tune = vfo; u->tune_find = 0; listen_to(u, SC_TYPE); return; }
+    store_get(u->zone[u->active], u->chan[u->active], &c);
+    vfo_at(u, can_hear(c.rx) ? c.rx : 14652000);
+}
+#endif
 
 /* ---- a channel ---- */
 

@@ -414,10 +414,7 @@ void board_restart(void)
  * is listening. Same request the UV-32 family's tools send. */
 static void listen(void);
 
-void board_listen(void)
-{
-    if (g_on) gps_port();
-}
+void board_listen(void) { listen(); }                     /* the GPS and the cable, also while the screen is drawn: neither port keeps more than a byte or two */
 
 static void listen(void)
 {

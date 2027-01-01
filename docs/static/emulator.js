@@ -67,6 +67,12 @@ WebAssembly.instantiate(b64(KRAKEN.screens[model.id]), {}).then(({ instance: { e
     return true;
   };
   document.querySelectorAll("[data-k]").forEach(b => { b.onclick = () => { const n = /^\d$/.test(b.textContent) && x.digits(); if (n || +b.dataset.k !== 99) press(n ? 19 + +b.textContent : +b.dataset.k); }; });
+  document.querySelectorAll("[data-hold]").forEach(b => {       /* a key that does something else when it's held */
+    let t = 0, done = false;
+    b.onpointerdown = () => { done = false; t = setTimeout(() => { done = true; press(+b.dataset.hold); }, 500); };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = () => clearTimeout(t);
+    b.onclick = () => { if (!done) press(+b.dataset.k); done = false; };
+  });
   const p = $("ptt");
   p.onpointerdown = e => { p.setPointerCapture(e.pointerId); talk(true); };
   p.onpointerup = p.onpointercancel = p.onlostpointercapture = p.onblur = () => talk(false);

@@ -11,6 +11,9 @@ LO = (240 - 16 - 5) << 8 | 0xFF                            # the factory's high 
 T = 18 * 3600
 ONLY = sys.argv[1:]
 write("ex_mem.bin", memory(ZONES))
+CODES = bytearray(memory([("CODES", [("N UHF", 46260000, 46260000, 0, 1), ("I UHF", 46260000, 46260000, 0, 106), ("N VHF", 14671500, 14611500, 0, 25), ("I VHF", 14671500, 14611500, 0, 201)])]))
+CODES[0xF212] = 0
+write("ex_codes.bin", bytes(CODES))
 
 
 class Day:
@@ -111,6 +114,28 @@ if __name__ == "__main__":
         d.at("ptt T %d" % (d.t + 1500)).wait(1000).at("send T 14611500 885 %x" % LO).wait(1200)
         out = d.run("group", save="ex_%s_group.bin" % radio)
         assert ONLY or out.count("message on the air") == 2, out
+        # digital codes sent, plain and turned over, on a radio whose calibration has no level for them; also with a callsign in, which keeps the message receiver on
+        for name, mem in (("codes", "ex_codes.bin"), ("codes_call", "ex_%s_codes2.bin" % radio)):
+            d = Day(radio)
+            if name == "codes_call":
+                m = bytearray(open("build/sim/ex_%s_group.bin" % radio, "rb").read()); m[:0x8000] = CODES[:0x8000]; m[0xC000:0xD000] = b"\xff" * 4096
+                write(mem, bytes(m))
+            for f, tone in ((46260000, 1), (46260000, 106), (14611500, 25), (14611500, 201)):
+                d.at("ptt T %d" % (d.t + 900)).wait(600).at("send T %d %d %x" % (f, tone, (240 - 6) << 8 | 0xFF if f > 4e7 else LO)).wait(900).key(UP).wait(200)
+            d.run(name, mem=mem)
+        # a weak station on the other side of dual watch, whose squelch takes 300 ms to open; then the lower side key while it is heard
+        d = Day(radio); d.s.append("lazy 300")
+        d.at("sig %d 90 885 T 12000" % B).wait(1800).at("hear T %d" % B).wait(300).shot("weak").key(0).wait(700).at("hear T 0").shot("now_single").key(0).wait(1500).at("hear T %d" % B).shot("now_dual").run("weak")
+        # on a channel: a side key during a call says what it did
+        d = Day(radio).at("sig %d 170 0 T 12000" % A).wait(900).key(0).shot("single").wait(300).key(0).shot("dual").at("hear T %d" % A).run("flip")
+        # the VFO: type, step, talk, type another from there, and on the K5 Plus its V/M key: pressed, back and forth; held, the zones
+        d = Day(radio).type("14652").key(GREEN).wait(300).key(UP, UP).wait(200).at("tuned T 14653000").shot("vfo").key(DOWN).wait(200).at("tuned T 14652500")
+        d.at("ptt T %d" % (d.t + 800)).wait(600).at("send T 14652500 0 %x" % LO).wait(700).type("446").shot("vfo_type").key(GREEN).wait(300).key(UP).wait(200).at("tuned T 44601250")
+        if radio == "k5":
+            d.key(19).wait(200).shot("memory").key(19).wait(300).at("tuned T 44601250").shot("vfo_again").key(19).wait(200)
+            d.s.append("key 19 %d %d" % (d.t, d.t + 800)); d.wait(900).shot("zones_held").key(BLUE, BLUE)
+            d.at("sig %d 170 0 T %d" % (A, d.t + 4000)).wait(700).key(18).shot("ab_in_call")
+        d.run("vfo")
     for radio, other in (("k5", "m0"), ("m0", "k5"), ("m4", "m0")):
         f = "build/sim/%s_ex_group_mail_0.bin" % other
         d = Day(radio, 9000 if radio != "k5" else 4000)

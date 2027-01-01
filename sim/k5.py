@@ -66,7 +66,7 @@ def main():
         k, t = press(t + 1800, BACK, BACK); d += k
     k, t = press(t + 300, STAR); d += k + ["shot %d quick" % (t + 200)]
     k, t = press(t + 400, STAR, SIDE); d += k + ["shot %d side" % (t + 200)]
-    k, t = press(t + 400, VM); d += k + ["shot %d vm" % (t + 200)]
+    k, t = ([*press(t + 400, VM)[0], "shot %d vfo" % (t + 700), *press(t + 800, VM)[0], "key %d %d %d" % (VM, t + 1100, t + 1900)], t + 2000); d += k + ["shot %d vm" % (t + 200)]
     k, t = press(t + 400, BACK, BACK, BAND); d += k + ["shot %d band" % (t + 3000)]
     k, t = press(t + 3300, BACK); d += k
     k, t = press(t + 300, BACK, BACK, SCAN); d += k + ["shot %d scan" % (t + 400)]
@@ -108,6 +108,9 @@ def main():
     go("trial", on + ["sig %d 180 0 2000 17800" % WX] + press(11000, 6)[0] + ["hear 13000 2", "shot 13100 st_try", "shot 13500 st_try2", *press(14000, DOWN)[0], "hear 15500 %d" % WX, "shot 15600 st_try3", *press(16000, BACK)[0], "shot 17000 st_tried", "hear 17500 0", "end 18000"])
     # fresh from the installer: no lettering yet, and the website sends it
     art = open("build/k5plus-art.bin", "rb").read()
+    write("k5_other.bin", art[:4] + bytes([art[4] ^ 1]) + art[5:])        # another version's lettering: it must ask for its own, not draw with that
+    go("stale", ["put 1F0000 build/sim/k5_other.bin", "shot 2500 stale", "end 3000"])
+    if len(sys.argv) < 2: assert open("build/sim/k5_stale.ppm", "rb").read() == open("build/sim/k5_note.ppm", "rb").read(), "it used lettering that isn't its own"
     art += b"\xff" * (-len(art) % 64)
     blk = lambda o, d: b"X" + (0x1F0000 + o).to_bytes(3, "big") + d
     write("k5_art.bin", b"PROGRAMCOLORPROU" + blk(0, bytes(64)) + b"".join(blk(o, art[o:o + 64]) for o in range(64, len(art), 64)) + blk(0, art[:64]))

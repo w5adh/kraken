@@ -6,11 +6,11 @@ New firmware for the Baofeng UV-17 Pro GPS and UV-K5 Plus, with a browser instal
 
 **Kraken has been used on the air on one real UV-17 Pro GPS** (original firmware 1.03, Cortex-M4): its owner has received and transmitted through an FM repeater with it. Power and audio have not been measured. Storm Watch has only been checked in a simulator, never against a real warning, so never make it your only one.
 
-**The UV-K5 Plus version (5RHNRF board) has only run in a simulator so far.** It is the same program on other wiring (`k5plus/`). That radio has no GPS, so the website gives it up to eight places and the time. Its program memory is half the size, so its lettering lives in the memory chip, where the flasher puts it.
+**The UV-K5 Plus version (5RHNRF board) runs on a real radio**, where receiving, FM radio and loading the map have worked. It is the same program on other wiring (`k5plus/`). That radio has no GPS, so the website gives it up to eight places and the time. Its program memory is half the size, so its lettering lives in the memory chip, where the flasher puts it.
 
 Satellite tracking has only been checked in a simulator.
 
-FM radio, My group and editing channels on the radio have only been checked in a simulator too.
+FM radio plays on the UV-K5 Plus; on the owner's UV-17 Pro GPS it did not in 0.13.0. My group has only been checked in a simulator.
 
 Built: satellites, Storm Watch, Near me, a screen timer, receive, dual watch, missed calls, scan, band scope, transmit, GPS, a clock, zones, saved settings, listen-only locks, programming over the cable, FM broadcast, typing in a frequency, editing channels, My group.
 

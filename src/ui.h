@@ -37,7 +37,7 @@ typedef struct { uint32_t call, at; int32_t lat, lon; uint8_t old, battery; } ma
 enum { REF_LOCK, REF_BAND, REF_TIME };                  /* locked, outside this radio's bands, talked too long */
 enum { KEY_UP, KEY_DOWN, KEY_OK, KEY_BACK, KEY_AB, KEY_PTT_ON, KEY_PTT_OFF, KEY_SCAN, KEY_WATCH,
        KEY_QUICK, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6,
-       KEY_SIDE, KEY_ZONES, KEY_SCOPE, KEY_DIGIT };       /* A/B, VM and BAND are on the UV-K5 Plus; KEY_DIGIT + 0 to 9 come where ui_digits says so */
+       KEY_SIDE, KEY_ZONES, KEY_SCOPE, KEY_DIGIT, KEY_VFO = KEY_DIGIT + 10 };       /* A/B, VM and BAND are on the UV-K5 Plus; KEY_DIGIT + 0 to 9 come where ui_digits says so */
 /* KEY_2 and KEY_5 are Up and OK outside the quick menu */
 
 #define MISSED 12
@@ -53,6 +53,7 @@ typedef struct {
     uint8_t cursor, menu;
     uint8_t scanning;
     uint8_t single;                                       /* listen to the active side only */
+    uint32_t flipped;                                     /* ms: when that was changed during a call */
     uint8_t torch, monitor, squelch;                      /* light on; squelch held open; 0 to 9 */
     uint8_t quick_zone, quick_chan, reverse, power;       /* for that one channel: listen to its input; 0 = as stored, 1 high, 2 mid, 3 low */
     uint8_t skip_n;
