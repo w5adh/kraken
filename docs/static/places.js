@@ -2,20 +2,13 @@
 {
 let counties = null, reps = null;
 const map = async () => counties = counties || new Uint8Array(await (await fetch("../static/data/counties.bin")).arrayBuffer());
-gates = () => { $("bGet").disabled = busy; $("fList").disabled = busy; $("bSend").disabled = busy || !can; };
+gates = () => { $("fList").disabled = busy; $("bSend").disabled = busy || !can; };
 const took = (list, from) => {
   reps = tidy(list);
   if (!reps.length) { reps = null; throw new Error("There are no repeaters Kraken can use in that list."); }
   const n = reps.length;
   say("m1", n.toLocaleString() + (n === 1 ? " repeater from " : " repeaters from ") + from + ". Go to step 2.", "ok");
 };
-$("bGet").onclick = () => job("m1", async () => {
-  say("m1", "Getting the list. It can take a minute.");
-  let list;
-  try { const r = await fetch("https://hearham.com/api/repeaters/v1"); if (!r.ok) throw new Error(r.status); list = await r.json(); }
-  catch (e) { log("hearham: " + e.message); $("hand").open = true; throw new Error("Your browser couldn't get the list by itself. Open Hearham's own file below, save it, then press Use a file."); }
-  took(fromHearham(list), "Hearham.com");
-});
 $("fList").onchange = e => job("m1", async () => {
   const f = e.target.files[0];
   if (!f) return;
@@ -23,7 +16,7 @@ $("fList").onchange = e => job("m1", async () => {
   e.target.value = "";
   let list = null;
   try { list = JSON.parse(s); } catch (err) { /* then it's a table */ }
-  took(list ? fromHearham(Array.isArray(list) ? list : list.repeaters || Object.values(list)) : fromCsv(s), f.name);
+  took(list ? fromHearham(Array.isArray(list) ? list : list.repeaters || Object.values(list)) : fromCsv(s), list ? "Hearham.com" : f.name);
 });
 $("bSend").onclick = () => job("m2", async () => {
   const c = await map();

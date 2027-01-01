@@ -67,7 +67,7 @@ The processor check cannot tell a UV-17 Pro GPS from a different radio with the 
 
 ## Credits
 
-County outlines: US Census Bureau, through [us-atlas](https://github.com/topojson/us-atlas) and [us-counties-10m-topojson](https://github.com/growella/us-counties-10m-topojson) (ISC licence). The Places page gets repeaters from [Hearham.com](https://hearham.com/repeaters) in the visitor's own browser; none are stored here.
+County outlines: US Census Bureau, through [us-atlas](https://github.com/topojson/us-atlas) and [us-counties-10m-topojson](https://github.com/growella/us-counties-10m-topojson) (ISC licence). The Places page uses the list a visitor saves from [Hearham.com](https://hearham.com/repeaters); none are stored here.
 
 Pin and register facts were read from Baofeng firmware files; no Baofeng code is included. Lettering is Barlow Semi Condensed, SIL Open Font License 1.1.
 

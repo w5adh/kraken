@@ -7,7 +7,7 @@
 <meta name="description" content="Put repeaters and a county map in your radio, for Near me and Storm Watch.">
 <meta property="og:title" content="Kraken places"><meta property="og:description" content="Put repeaters and a county map in your radio, for Near me and Storm Watch.">
 <link rel="icon" href="../static/img/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="../static/site.css?v=aefbefba">
+<link rel="stylesheet" href="../static/site.css?v=9256614c">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -18,8 +18,9 @@
 <p class="warn" id="nope" hidden>Sending to a radio needs Chrome or Edge on a Windows, Mac or Linux computer.</p>
 
 <section class="step"><div><h2>1. Get the repeaters</h2><p>The list comes from <a href="https://hearham.com/repeaters" target="_blank" rel="noopener">Hearham.com</a>, which is free to use in apps like this one. Kraken uses the analog FM ones on 2 meters, 1.25 meters, 70 cm and GMRS.</p></div>
-<div><div class="row"><button id="bGet">Get the list</button><label class="file" for="fList">Use a file<input type="file" id="fList" accept=".json,.csv,.txt"></label></div><p class="say" id="m1" role="status"></p>
-<details id="hand"><summary>Use a list of your own</summary><p>A CSV file needs columns for the callsign, the frequency in MHz, and the latitude and longitude. Columns for the town, offset or input frequency, and tone are used if they're there. You can also open <a href="https://hearham.com/api/repeaters/v1" target="_blank" rel="noopener">Hearham's own file</a>, save it, and choose it here.</p></details></div></section>
+<div><ol><li>Open the list. It's one long page of text, and takes a few seconds.</li><li>Save it with Ctrl+S, or Cmd+S on a Mac. Keep the name it suggests.</li><li>Come back here and choose the saved file.</li></ol>
+<div class="row"><a class="btn" id="bGet" href="https://hearham.com/api/repeaters/v1" target="_blank" rel="noopener">Open the list</a><label class="file" for="fList">Choose the saved file<input type="file" id="fList" accept=".json,.csv,.txt"></label></div><p class="say" id="m1" role="status"></p>
+<details><summary>Use a list of your own</summary><p>A CSV file works too. It needs columns for the callsign, the frequency in MHz, and the latitude and longitude. Columns for the town, offset or input frequency, and tone are used if they're there.</p></details></div></section>
 
 <section class="step" id="s2"><div><h2>2. Send it to the radio</h2><p>The radio needs Kraken 0.10 or newer. It takes about two minutes, changes none of your channels, and the radio restarts when it's done.</p></div>
 <div><div class="row"><button id="bSend">Connect and send</button></div><progress id="p2" max="1" value="0" hidden></progress><p class="say" id="m2" role="status"></p></div></section>
@@ -30,12 +31,12 @@
 <details><summary>Technical log</summary><pre id="log"></pre><button class="quiet" id="bLog">Copy the log</button></details>
 </main>
 <div class="foot"><footer><p>Backups and channels never leave your computer. After an install, the flasher adds one to a counter with the radio model and Kraken version, and nothing else.</p><p>By W5ADH. Transmit only where your license allows. Not made or approved by Baofeng. Lettering: Barlow Semi Condensed, SIL Open Font License. County outlines: US Census Bureau.</p></footer></div>
-<script src="../static/radios.js?v=aefbefba"></script>
-<script src="../static/common.js?v=aefbefba"></script>
-<script src="../static/cable.js?v=aefbefba"></script>
-<script src="../static/codeplug.js?v=aefbefba"></script>
-<script src="../static/atlas.js?v=aefbefba"></script>
-<script src="../static/session.js?v=aefbefba"></script>
-<script src="../static/places.js?v=aefbefba"></script>
+<script src="../static/radios.js?v=9256614c"></script>
+<script src="../static/common.js?v=9256614c"></script>
+<script src="../static/cable.js?v=9256614c"></script>
+<script src="../static/codeplug.js?v=9256614c"></script>
+<script src="../static/atlas.js?v=9256614c"></script>
+<script src="../static/session.js?v=9256614c"></script>
+<script src="../static/places.js?v=9256614c"></script>
 </body>
 </html>

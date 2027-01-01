@@ -13,7 +13,7 @@ const plainText = s => String(s || "").normalize("NFKD").replace(/[^ -~]/g, "").
 const miles = (a, b) => { const r = Math.PI / 180, c = Math.cos((a.lat + b.lat) / 2 * r), y = b.lat - a.lat, x = (b.lon - a.lon) * c; return Math.hypot(x, y) * 69.09; };
 
 function toneNumber(s) {                  /* "100.0" or "D023N"; 0 = none or not one the radio has */
-  const t = String(s || "").trim(), n = typeof toneOf === "function" ? toneOf(t) : require("./codeplug.js").toneOf(t);
+  const t = String(s || "").trim().toUpperCase().replace(/^(DCS|DPL|CTCSS|PL)\s*/, m => m[0] === "D" ? "D" : "").replace(/^D(\d{1,2})$/, (_, d) => "D" + d.padStart(3, "0")).replace(/(\.\d)0+$/, "$1").replace(/\.$/, ""), n = typeof toneOf === "function" ? toneOf(t) : require("./codeplug.js").toneOf(t);
   return n && !Number.isNaN(n) && n <= 2600 ? n : 0;
 }
 

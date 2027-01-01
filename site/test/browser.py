@@ -247,8 +247,7 @@ with sync_playwright() as pw:
     list_ = [dict(callsign="W5AAA", latitude=35.2226, longitude=-97.4395, city="Norman, OK USA", mode="FM", encode="141.3", decode="", frequency=146880000, offset=-600000, operational=1),
              dict(callsign="W5BBB", latitude=35.4, longitude=-97.5, city="Moore", mode="DMR", encode="", decode="", frequency=443000000, offset=5000000, operational=1),
              dict(callsign="W5CCC", latitude=35.5, longitude=-97.6, city="Oklahoma City", mode="FM", encode="", decode="", frequency=444100000, offset=5000000, operational=1)]
-    p.route("https://hearham.com/**", lambda r: r.abort()); p.click("#bGet"); said(p, "m1", "couldn't get the list"); assert p.evaluate("hand.open")
-    p.unroute("https://hearham.com/**"); p.route("https://hearham.com/**", lambda r: r.fulfill(json=list_, headers={"access-control-allow-origin": "*"})); p.click("#bGet"); said(p, "m1", "2 repeaters from Hearham")
+    json.dump(list_, open(tmp + "/v1.json", "w")); p.set_input_files("#fList", tmp + "/v1.json"); said(p, "m1", "2 repeaters from Hearham")
     p.click("#bSend"); said(p, "m2", "Kraken didn't answer")
     p.evaluate("R.run=R.kind='kraken';R.miss=900;R.was=R.nor.slice()"); p.click("#bSend"); said(p, "m2", "Done. The radio has 2 repeaters", 240000)
     nor = bytes(p.evaluate("Array.from(R.nor)")); was = bytes(p.evaluate("Array.from(R.was)"))
