@@ -15,7 +15,7 @@ day = ["gps 0 0 0 0 0", "shot 6000 gps_none", *keys, "shot 11000 gps_search", "g
        "gps 16000 %d 10127 9 1" % (T + 4), "shot 19000 gps_moving", "key %d 20000 20060" % AB, "shot 21500 gps_off", "key %d 22000 22060" % AB, "shot 26000 gps_again",
        "key %d 27000 27060" % BACK, "key %d 27300 27360" % BACK, "shot 28000 gps_home",
        # a call nobody answers is then shown with its time
-       "sig %d 170 0 30000 34000" % r["A"], "key %d 46000 46060" % BACK, "shot 47000 gps_missed", "key %d 48000 48060" % BACK,
+       "sig %d 170 0 30000 34000" % r["A"], "key %d 45800 45860" % MENU, *["key %d %d %d" % (DOWN, t, t + 60) for t in range(45950, 46550, 150)], "key %d 46600 46660" % MENU, "shot 47000 gps_missed", "key %d 48000 48060" % BACK, "key %d 48300 48360" % BACK,
        "sig %d 180 885 50000 53000" % r["B"], "hear 52000 %d" % r["B"], "ptt 56000 58000", "off 60000", "end 62000"]
 mem, script = r["write"]("gps.bin", r["memory"](r["ZONES"])), r["write"]("gps.txt", day)
 for b in ("m0", "m4"):

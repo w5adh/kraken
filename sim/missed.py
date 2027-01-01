@@ -9,7 +9,7 @@ A, B, MENU, DOWN, BACK = r["A"], r["B"], r["MENU"], r["DOWN"], r["BACK"]
 day = ["sig %d 170 0 3000 6000" % A, "shot 12000 mc_wait",              # still within ten seconds: nothing yet
        "sig %d 175 885 20000 24000" % B, "sig %d 175 885 34000 37000" % B,  # two overs of one conversation
        "sig %d 175 885 90000 94000" % B,                                 # and a second call on the same channel
-       "shot 106000 mc_home", "key %d 107000 107060" % BACK, "shot 107800 mc_list",
+       "shot 106000 mc_home", "key %d 106400 106460" % MENU, *["key %d %d %d" % (DOWN, t, t + 60) for t in range(106550, 107150, 150)], "key %d 107200 107260" % MENU, "shot 107800 mc_list",
        "key %d 108000 108060" % MENU, "shot 109000 mc_chosen",
        # someone presses a key during this one, so it isn't missed
        "sig %d 170 0 112000 116000" % A, "key %d 114000 114060" % MENU, "key %d 114300 114360" % BACK, "shot 128000 mc_seen", "end 129000"]

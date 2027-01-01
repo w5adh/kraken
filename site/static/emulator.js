@@ -3,9 +3,9 @@
 let plug = null;
 const read = () => { try { plug = unpack(JSON.parse(localStorage.getItem("kraken-draft"))); } catch (e) { plug = null; } return plug; };
 /* ---- the emulator: Kraken's own screen and key code ---- */
-const names = ["Startup", "Home", "Receiving", "Transmitting", "Listen only", "Menu", "Channels", "Zones", "Band scope", "GPS", "Colors", "About", "Missed calls", "Clock"];
+const names = ["Startup", "Home", "Receiving", "Transmitting", "Listen only", "Menu", "Channels", "Zones", "Band scope", "GPS", "Colors", "About", "Missed calls", "Clock", "Quick menu"];
 let fill = null;
-$("pad").append(..."1 2 3 4 5 6 7 8 9 * 0 #".split(" ").map(t => { const k = { 2: 0, 8: 1, 5: 2, "*": 3, 0: 4 }[t]; return el("button", { ...(k === undefined ? { disabled: true } : { "data-k": k }), "aria-label": t === "*" ? "Star" : t === "#" ? "Pound" : t }, t); }));
+$("pad").append(..."1 2 3 4 5 6 7 8 9 * 0 #".split(" ").map(t => { const k = { 1: 10, 2: 11, 3: 12, 4: 13, 5: 14, 6: 15, 8: 1, "*": 9, 0: 4 }[t]; return el("button", { ...(k === undefined ? { disabled: true } : { "data-k": k }), "aria-label": t === "*" ? "Star" : t === "#" ? "Pound" : t }, t); }));
 $("eMine").onclick = () => fill && fill(true);
 $("eDemo").onclick = () => fill && fill(false);
 WebAssembly.instantiate(b64(KRAKEN.screen), {}).then(({ instance: { exports: x } }) => {
@@ -70,7 +70,7 @@ WebAssembly.instantiate(b64(KRAKEN.screen), {}).then(({ instance: { exports: x }
     for (let i = 0; i < 4 && x.where() !== 1; i++) x.press(3);
     const all = []; for (let z = 0; z < 10; z++) for (let c = 0; c < Math.min(x.count(z), 4); c++) all.push([z, c]);
     for (let i = 0; i < 3 && all.length; i++) { const [[z, c]] = all.splice(Math.floor(Math.random() * all.length), 1); x.miss(z, c, 0, 1 + Math.floor(Math.random() * 3)); }
-    paint(); say("me", "Press Back on the radio to see them.", "ok");
+    paint(); say("me", "Open Menu, then Missed calls, to see them.", "ok");
   };
   $("sig").oninput = () => { if (calling) x.receive(1, +$("sig").value); paint(); };
   if (location.hash !== "#mine" || !fill(true)) { const said = $("me").textContent; fill(false); if (said) say("me", said, "bad"); }

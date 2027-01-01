@@ -16,7 +16,7 @@ static struct {
     uint32_t t_send;
     uint8_t zone, chan;
     uint32_t t_tune, t_signal, t_start, t_end;
-    uint8_t scope_at;
+    uint8_t scope_at, changed, open;
     int16_t strength;
 } r;
 
@@ -25,7 +25,10 @@ static void go(ui_t *u, int side, uint32_t now)
     r.side = (uint8_t)side;
     r.zone = u->zone[side];
     r.chan = u->chan[side];
-    store_get(r.zone, r.chan, &r.c);
+    ui_channel(u, side, &r.c);
+    rf_squelch(u->squelch);
+    r.changed = u->changed;
+    r.open = 0;
     rf_sound(&r.c, 0);
     rf_tune(&r.c);
     r.t_tune = now;
@@ -50,7 +53,7 @@ static int bars(int s)                   /* a rough S reading; not yet checked a
 static void scope(ui_t *u, uint32_t now)
 {
     static uint8_t waiting;
-    if (r.tuned) { quiet(u, now); r.tuned = 0; r.scope_at = 0; waiting = 0; }
+    if (r.tuned) { quiet(u, now); if (r.open) rf_sound(&r.c, 0); r.open = 0; r.tuned = 0; r.scope_at = 0; waiting = 0; }
     if (!waiting) {
         rf_tune_raw(u->scope_mid - 40000u + r.scope_at * 2500u);
         r.t_tune = now;
@@ -64,15 +67,14 @@ static void scope(ui_t *u, uint32_t now)
     waiting = 0;
 }
 
-static void scan_on(ui_t *u)             /* the next channel that is marked for scan */
+static int scan_on(ui_t *u)              /* the next channel that isn't left out; 0 = there is none */
 {
     int a = u->active, n = store_count(u->zone[a]);
-    chan_t c;
     for (int i = 0; i < n; i++) {
         u->chan[a] = (uint8_t)((u->chan[a] + 1) % n);
-        store_get(u->zone[a], u->chan[a], &c);
-        if (!(c.flags & CH_SKIP)) return;
+        if (!ui_skipped(u, u->zone[a], u->chan[a])) return 1;
     }
+    return 0;
 }
 
 void radio_init(void)
@@ -96,7 +98,7 @@ static int send(ui_t *u, uint32_t now)   /* 1 while transmitting, or while PTT i
         chan_t c;
         quiet(u, now);
         u->screen = SC_TX;
-        store_get(u->zone[u->active], u->chan[u->active], &c);
+        ui_channel(u, u->active, &c);
         if (!ui_can_transmit(&c) || !rf_send(&c)) {
             u->refused = REF_BAND;
             u->screen = SC_LOCKED;
@@ -114,8 +116,8 @@ void radio_stop(void)
 {
     if (r.sending) rf_send_end();
     r.sending = 0;
-    if (r.live) rf_sound(&r.c, 0);
-    r.live = 0;
+    if (r.live || r.open) rf_sound(&r.c, 0);
+    r.live = r.open = 0;
     r.tuned = 0;
 }
 
@@ -133,7 +135,15 @@ void radio_poll(ui_t *u, uint32_t now)
         go(u, r.side, now);
         return;
     }
+    if (r.changed != u->changed) { int s = r.side; quiet(u, now); go(u, s, now); return; }
+    if (u->scanning && !u->monitor && ui_skipped(u, u->zone[u->active], u->chan[u->active]) && scan_on(u)) { quiet(u, now); go(u, u->active, now); return; }
+    if (u->monitor && r.side != u->active) { quiet(u, now); go(u, u->active, now); return; }
     if (now - r.t_tune < SETTLE) return;
+    if (u->monitor) {                                     /* whatever is there, noise too; not a call */
+        if (!r.open) { quiet(u, now); rf_sound(&r.c, 1); r.open = 1; }
+        return;
+    }
+    if (r.open) { rf_sound(&r.c, 0); r.open = 0; r.t_tune = now; return; }
 
     int open = rf_open(&r.c);
     r.strength = (int16_t)rf_strength();

@@ -41,6 +41,8 @@ def memory(zones):
     for level, top in ((0, 240), (1, 160), (2, 90)):
         for i in range(64):
             m[0xF000 + level * 64 + i] = top - i
+    for at, row in ((0xF0C0, [0, *range(0x6E, 0x77)]), (0xF0D0, [0, *range(0x6D, 0x76)]), (0xF0E0, [25] * 13), (0xF0F0, [3, 3, 3, 1, 0, 0, 0, 0, 0, 0]), (0xF100, [3] * 6 + [5] * 3 + [7] + [13] * 3), (0xF110, [28] * 10)):
+        m[at:at + 16] = bytes(row + [0] * (16 - len(row)))      # squelch levels, as read from a real radio
     m[0xF210:0xF21B] = bytes([13, 63, 52, 31, 31, 0, 8, 0, 0, 0, 8])
     m[0xF230:0xF240] = bytes([1, 0x36, 0x01, 0x74, 0x01, 1, 0, 4, 0x80, 4, 1, 0x20, 2, 0x60, 2, 0])
     # Baofeng's own settings, as its running logs hold them: two used records, then the current one
@@ -70,8 +72,8 @@ day = ["shot 2100 01_home",
        # side B wants an 88.5 tone: the wrong tone stays silent, the right one opens it
        "sig %d 175 1000 6300 7500" % B, "hear 7100 0",
        "sig %d 175 885 7700 9100" % B, "hear 8700 %d" % B, "shot 8800 03_call_b", "hear 9600 0",
-       # a signal too weak to open the squelch
-       "sig %d 112 0 12200 12700" % A, "hear 12600 0",
+       # a signal just under the factory's level for squelch 3 (111 here)
+       "sig %d 108 0 12200 12700" % A, "hear 12600 0",
        # digital code: 023 opens, the same code inverted does not
        "key %d 13000 13060" % UP, "key %d 13200 13260" % UP,
        "sig %d 180 1 13600 15000" % DCS, "hear 14700 %d" % DCS,

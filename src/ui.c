@@ -53,6 +53,31 @@ int ui_can_transmit(const chan_t *c)
     return !(c->tx >= 16239000 && c->tx <= 16256000);
 }
 
+/* Reverse needs a repeater: a different input, on a band this radio hears. */
+static int has_input(const chan_t *c) { return c->tx && c->tx != c->rx && ui_in_band(c->tx) && !(c->flags & CH_AM); }
+
+void ui_channel(const ui_t *u, int side, chan_t *c)
+{
+    store_get(u->zone[side], u->chan[side], c);
+    if (u->quick_zone != u->zone[side] || u->quick_chan != u->chan[side]) return;
+    if (u->power) c->flags = (uint8_t)((c->flags & ~(CH_LOW | CH_MID)) | (u->power == 3 ? CH_LOW : u->power == 2 ? CH_MID : 0));
+    if (u->reverse && has_input(c)) { c->rx = c->tx; c->rx_tone = 0; }
+}
+
+static int skip_at(const ui_t *u, int z, int i)
+{
+    int k = 0;
+    while (k < u->skip_n && (u->skip[k].zone != z || u->skip[k].chan != i)) k++;
+    return k;
+}
+
+int ui_skipped(const ui_t *u, int z, int i)
+{
+    chan_t c;
+    store_get(z, i, &c);
+    return (c.flags & CH_SKIP) || skip_at(u, z, i) < u->skip_n;
+}
+
 static int letter(char c) { return c >= 'A' && c <= 'Z'; }
 static int digit(char c) { return c >= '0' && c <= '9'; }
 
@@ -117,7 +142,7 @@ static void status_bar(const ui_t *u)
         put(num(s, u->unseen, 1), " missed");
         gfx_textc(&font_small, MID, 2, T->hot2, s);
     } else if (u->gps_fix) gfx_textc(&font_small, MID, 2, T->acc, "GPS");
-    if (u->scanning) gfx_textr(&font_small, u->battery > 100 ? LEFT + WIDE - 3 : 120, 2, T->hot2, "SCAN");
+    if (u->scanning || u->monitor) gfx_textr(&font_small, u->battery > 100 ? LEFT + WIDE - 3 : 120, 2, T->hot2, u->monitor ? "MONITOR" : "SCAN");
     if (u->battery > 100) return;
     gfx_frame(127, 4, 15, 9, 3, T->text, T->bg);
     gfx_rect(142, 7, 2, 3, T->text);
@@ -156,20 +181,27 @@ static void draw_start(void)
     gfx_textc(&font_small, MID, 112, T->acc, KRAKEN_VERSION);
 }
 
+static int reversed(const ui_t *u, int side)
+{
+    chan_t c;
+    store_get(u->zone[side], u->chan[side], &c);
+    return u->reverse && u->quick_zone == u->zone[side] && u->quick_chan == u->chan[side] && has_input(&c);
+}
+
 static void home_panel(const ui_t *u, int i, int y)
 {
     chan_t c;
     char s[24];
     int on = u->active == i;
     uint16_t ink = on ? T->text : T->mut;
-    store_get(u->zone[i], u->chan[i], &c);
+    ui_channel(u, i, &c);
     gfx_frame(LEFT, y, WIDE, 53, 8, on ? T->acc : T->line, on ? T->panel : T->low);
     name_line(INK, INK_W, y + 7, ink, c.name);
     gfx_disc((INK + 6) * 16 + 8, (y + 42) * 16 + 8, 7 * 16, on ? T->acc : T->line);
     gfx_textc(&font_small, INK + 7, y + 37, on ? T->bg : T->text, i ? "B" : "A");
     freq(s, c.rx);
     gfx_text(&font_small, INK + 18, y + 37, ink, s);
-    char *p = put(s, c.flags & CH_AM ? "AM  " : "FM  ");
+    char *p = put(s, c.flags & CH_AM ? "AM  " : reversed(u, i) ? "Rev  " : "FM  ");
     put(p, !ui_can_transmit(&c) ? "Listen" : c.flags & CH_LOW ? "Low" : c.flags & CH_MID ? "Mid" : "High");
     gfx_textr(&font_small, INK + INK_W, y + 37, ink, s);
 }
@@ -195,7 +227,7 @@ static void home_single(const ui_t *u)                    /* one channel, the wh
     chan_t c;
     char s[24];
     int i = u->active;
-    store_get(u->zone[i], u->chan[i], &c);
+    ui_channel(u, i, &c);
     gfx_frame(LEFT, 17, WIDE, 107, 8, T->acc, T->panel);
     gfx_disc((INK + 6) * 16 + 8, 30 * 16 + 8, 7 * 16, T->acc);
     gfx_textc(&font_small, INK + 7, 25, T->bg, i ? "B" : "A");
@@ -206,7 +238,7 @@ static void home_single(const ui_t *u)                    /* one channel, the wh
     tone_text(s, &c);
     gfx_textr(&font_small, INK + INK_W, 82, T->mut, s);
     gfx_text(&font_small, INK, 105, T->mut, store_zone_name(u->zone[i]));
-    char *p = put(s, c.flags & CH_AM ? "AM  " : "FM  ");
+    char *p = put(s, c.flags & CH_AM ? "AM  " : reversed(u, i) ? "Rev  " : "FM  ");
     put(p, !ui_can_transmit(&c) ? "Listen" : c.flags & CH_LOW ? "Low" : c.flags & CH_MID ? "Mid" : "High");
     gfx_textr(&font_small, INK + INK_W, 105, T->text, s);
 }
@@ -236,7 +268,7 @@ static void draw_call(const ui_t *u)
     int tx = u->screen == SC_TX, locked = u->screen == SC_LOCKED;
     int side = u->screen == SC_RX ? u->rx_side : u->active;
     uint16_t fill = tx || locked ? T->hot : T->acc;
-    store_get(u->zone[side], u->chan[side], &c);
+    ui_channel(u, side, &c);
     status_bar(u);
     gfx_rrect(LEFT, 17, WIDE, 71, 8, fill);
     char *p = put(s, tx ? "Transmitting " : locked ? u->refused == REF_TIME ? "Stopped " : "Listen only " : "Receiving ");
@@ -262,6 +294,41 @@ static void draw_call(const ui_t *u)
     else if (u->meter > 9) put(s, "S9+");
     else { s[0] = 'S'; num(s + 1, u->meter, 1); }
     gfx_textr(&font_small, LEFT + WIDE - 3, 111, tx ? T->hot2 : T->acc, s);
+}
+
+/* The quick menu: an arm with six suckers, in the order of the number keys. */
+static void draw_quick(const ui_t *u)
+{
+    static const char *const names[6] = { "Light", "Monitor", "Reverse", "Power", "Squelch", "Skip" };
+    chan_t c, was;
+    int a = u->active;
+    store_get(u->zone[a], u->chan[a], &was);
+    ui_channel(u, a, &c);
+    header("Quick", gfx_width(&font_small, was.name) < 92 ? was.name : 0);
+    for (int i = 0; i < 6; i++) {
+        int x = LEFT + 25 + i % 3 * 48, y = i < 3 ? 39 : 92, on = 0;
+        char s[12];
+        const char *v = s;
+        if (i % 3 == 0) gfx_rrect(LEFT, y - 7, WIDE, 14, 7, T->arm);
+        if (i == 0) on = u->torch;
+        else if (i == 1) on = u->monitor;
+        else if (i == 2) on = reversed(u, a);
+        else if (i == 5) on = ui_skipped(u, u->zone[a], u->chan[a]);
+        v = on ? "On" : "Off";
+        if (i == 2 && !has_input(&was)) v = "--";
+        if (i == 3) { v = !ui_can_transmit(&c) ? "--" : c.flags & CH_LOW ? "Low" : c.flags & CH_MID ? "Mid" : "High"; on = ui_can_transmit(&c) && u->power && c.flags != was.flags; }
+        if (i == 4) { num(s, u->squelch, 1); v = s; }
+        gfx_disc(x * 16 + 8, y * 16 + 8, 19 * 16, u->cursor == i ? T->hot : on ? T->acc : T->line);
+        gfx_disc(x * 16 + 8, y * 16 + 8, 16 * 16, on ? T->acc : T->panel);
+        uint16_t ink = on ? T->bg : T->text;
+        char word[12];
+        put(word, v);                                     /* s is about to hold the number */
+        num(s, (uint32_t)i + 1, 1);
+        gfx_disc((x - 15) * 16 + 8, (y - 13) * 16 + 8, 7 * 16 + 8, T->bg);
+        gfx_textc(&font_small, x - 14, y - 20, T->hot2, s);
+        gfx_textc(&font_small, x + 1, y - 6, ink, word);
+        gfx_textc(&font_small, x + 1, y + 20, T->text, names[i]);
+    }
 }
 
 static const char *const menu_items[] = { "Channels", "Zones", "Scan", "Band scope", "Missed calls", "GPS", "Clock", "Colors", "About" };
@@ -518,6 +585,7 @@ void ui_draw(const ui_t *u)
     case SC_RX: case SC_TX: case SC_LOCKED: draw_call(u); break;
     case SC_SCOPE: draw_scope(u); break;
     case SC_GPS: draw_gps(u); break;
+    case SC_QUICK: draw_quick(u); break;
     case SC_ABOUT: draw_about(); break;
     default: draw_list(u); break;
     }
@@ -533,6 +601,7 @@ void ui_init(ui_t *u)
     u->battery = 100;
     u->heading = -1;
     u->tz = 19;
+    u->squelch = 3;
 }
 
 /* ---- missed calls ---- */
@@ -584,14 +653,50 @@ static int step(int v, int n, int key)
     return key == KEY_DOWN ? (v + 1) % n : (v + n - 1) % n;
 }
 
+static void quick(ui_t *u, int i)                         /* does what sucker i stands for */
+{
+    int a = u->active, z = u->zone[a], n = u->chan[a];
+    chan_t c;
+    store_get(z, n, &c);
+    u->cursor = (uint8_t)i;
+    if ((i == 2 || i == 3) && (u->quick_zone != z || u->quick_chan != n)) {
+        u->quick_zone = (uint8_t)z;                       /* another channel: the last one goes back to normal */
+        u->quick_chan = (uint8_t)n;
+        u->reverse = u->power = 0;
+    }
+    if (i == 0) u->torch ^= 1;
+    if (i == 1) { u->monitor ^= 1; u->scanning = 0; }
+    if (i == 2 && has_input(&c)) { u->reverse ^= 1; u->changed++; }
+    if (i == 3 && ui_can_transmit(&c)) {
+        int now = u->power ? u->power : c.flags & CH_LOW ? 3 : c.flags & CH_MID ? 2 : 1;
+        u->power = (uint8_t)(now % 3 + 1);
+    }
+    if (i == 4) { u->squelch = (uint8_t)(u->squelch % 9 + 1); u->changed++; }
+    if (i == 5 && !(c.flags & CH_SKIP)) {
+        int k = skip_at(u, z, n);
+        if (k < u->skip_n) u->skip[k] = u->skip[--u->skip_n];
+        else {
+            if (k == 16) { for (k = 0; k < 15; k++) u->skip[k] = u->skip[k + 1]; u->skip_n--; }
+            u->skip[k].zone = (uint8_t)z;
+            u->skip[k].chan = (uint8_t)n;
+            u->skip_n++;
+        }
+    }
+}
+
 void ui_key(ui_t *u, int key)
 {
+    if (key >= KEY_1 && u->screen != SC_QUICK && u->screen != SC_START) {
+        if (key == KEY_2) key = KEY_UP;
+        else if (key == KEY_5) key = KEY_OK;
+        else return;
+    }
     int a = u->active, move = key == KEY_UP || key == KEY_DOWN;
     chan_t c;
     if (key != KEY_PTT_OFF) { u->touched = u->now | 1; u->wait.count = 0; }
     if (key == KEY_PTT_ON) {
         if (u->screen == SC_TX || u->screen == SC_LOCKED) return;
-        store_get(u->zone[a], u->chan[a], &c);
+        ui_channel(u, a, &c);
         u->theme = u->saved_theme;
         u->scanning = 0;
         u->seconds = 0;
@@ -605,13 +710,25 @@ void ui_key(ui_t *u, int key)
         return;
     }
     if ((key == KEY_SCAN || key == KEY_WATCH) && u->screen != SC_TX && u->screen != SC_LOCKED && u->screen != SC_START) {
-        if (key == KEY_SCAN) u->scanning ^= 1;            /* the side keys work from any screen */
+        if (key == KEY_SCAN) { u->scanning ^= 1; u->monitor = 0; }   /* the side keys work from any screen */
         else u->single ^= 1;
         u->theme = u->saved_theme;
         if (u->screen != SC_RX) u->screen = SC_HOME;
         return;
     }
+    if (key == KEY_QUICK && u->screen != SC_TX && u->screen != SC_LOCKED && u->screen != SC_START) {
+        u->theme = u->saved_theme;
+        u->screen = u->screen == SC_QUICK || u->no_channels || u->pc ? SC_HOME : SC_QUICK;
+        u->cursor = 0;
+        return;
+    }
     switch (u->screen) {
+    case SC_QUICK:
+        if (key >= KEY_1) quick(u, key - KEY_1);
+        else if (move) u->cursor = (uint8_t)step(u->cursor, 6, key);
+        else if (key == KEY_OK) quick(u, u->cursor);
+        else if (key == KEY_BACK) u->screen = SC_HOME;
+        return;
     case SC_TX: case SC_LOCKED:                           /* only releasing PTT ends these */
         return;
     case SC_START:
@@ -619,9 +736,8 @@ void ui_key(ui_t *u, int key)
         return;
     case SC_HOME: case SC_RX:
         if (key == KEY_OK) { u->screen = SC_MENU; u->menu = 0; }
-        else if (key == KEY_AB) u->active ^= 1;
         else if (key == KEY_BACK && u->scanning) u->scanning = 0;
-        else if (key == KEY_BACK) { if (u->missed_n) { u->screen = SC_MISSED; u->cursor = u->unseen = 0; } }
+        else if (key == KEY_BACK) { if (!u->single) u->active ^= 1; }      /* as in Baofeng's firmware */
         else if (move) u->chan[a] = (uint8_t)step(u->chan[a], store_count(u->zone[a]), key == KEY_UP ? KEY_DOWN : KEY_UP);
         return;
     case SC_MENU:
@@ -630,7 +746,7 @@ void ui_key(ui_t *u, int key)
         else if (key == KEY_OK) switch (u->menu) {
             case 0: u->screen = SC_CHANNELS; u->cursor = u->chan[a]; break;
             case 1: u->screen = SC_ZONES; u->cursor = u->zone[a]; break;
-            case 2: u->scanning ^= 1; u->screen = SC_HOME; break;
+            case 2: u->scanning ^= 1; u->monitor = 0; u->screen = SC_HOME; break;
             case 3:
                 store_get(u->zone[a], u->chan[a], &c);
                 u->scope_mid = c.rx + 12500;
@@ -643,7 +759,7 @@ void ui_key(ui_t *u, int key)
             default: u->screen = SC_ABOUT; break;
         }
         return;
-    case SC_CHANNELS:                                     /* A/B flips the listen-only lock */
+    case SC_CHANNELS:                                     /* 0 flips the listen-only lock */
         if (move) u->cursor = (uint8_t)step(u->cursor, store_count(u->zone[a]), key);
         else if (key == KEY_OK) { u->chan[a] = u->cursor; u->screen = SC_HOME; }
         else if (key == KEY_AB) {
@@ -651,7 +767,7 @@ void ui_key(ui_t *u, int key)
             store_set_lock(u->zone[a], u->cursor, !(c.flags & CH_LISTEN));
         } else if (key == KEY_BACK) u->screen = SC_MENU;
         return;
-    case SC_ZONES:                                        /* A/B locks or unlocks the whole zone */
+    case SC_ZONES:                                        /* 0 locks or unlocks the whole zone */
         if (key == KEY_AB) {
             int lock = !zone_locked(u->cursor);
             for (int i = 0; i < store_count(u->cursor); i++) store_set_lock(u->cursor, i, lock);
@@ -674,9 +790,9 @@ void ui_key(ui_t *u, int key)
         else if (key == KEY_OK && !u->cursor) u->h24 ^= 1;
         else if (key == KEY_OK) { u->tz = (uint8_t)(u->cursor - 1); keep_time(u); u->screen = SC_MENU; }
         return;
-    case SC_MISSED:                                       /* choosing one goes to its channel; A/B empties the list */
+    case SC_MISSED:                                       /* choosing one goes to its channel; 0 empties the list */
         if (move) u->cursor = (uint8_t)step(u->cursor, u->missed_n, key);
-        else if (key == KEY_BACK) u->screen = SC_HOME;
+        else if (key == KEY_BACK) u->screen = SC_MENU;
         else if (key == KEY_AB) u->missed_n = u->cursor = 0;
         else if (key == KEY_OK && u->missed_n) {
             u->zone[a] = u->missed[u->cursor].zone;

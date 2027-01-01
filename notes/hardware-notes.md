@@ -144,3 +144,9 @@ The missing first page was rebuilt from the UV-18 Pro 1.03 file. 21 values diffe
 Key codes, found by pressing each position in the rebuilt 1.03 firmware and confirmed by the owner's report: 0 SK2, 1 SK1 (flashlight on PF4), 2 green menu, 3 up, 4 down, 5 blue, 6-8 1-3, 10-12 4-6, 14-16 7-9, 13 zero, 9 star, 17 pound. Byte 0x34 of a 0x9000 record is what SK2 does: 7 FM, 28 scan, 29 search.
 
 The radio's frame hides the right edge of the 160-column screen. Baofeng's own screens stop at column 151, so Kraken draws in 152 columns.
+
+## Squelch levels and receive sound
+
+From the 1.03 firmware's code, checked by running it on twenty frequencies and nine levels. The factory calibration holds the squelch table: 0xF0C0 opening level by squelch setting (0 to 9), 0xF0D0 closing level, then four rows that are taken away from both: 0xF0E0 for 400 MHz up (by 10 MHz), 0xF0F0 for 130 to 180 (by 5), 0xF100 for 200 to 300 (by 5), 0xF110 for 350 to 400 (by 5). Anything else uses 0xF0C9 less 0xF0F0, closing 3 lower. The result goes into register 78 as open << 8 | close; squelch 0 is 1000. Kraken 0.7 and earlier used fixed levels, about 5 dB too strict on VHF and 17 dB on UHF.
+
+Receive sound is register 48 = 800F | gain << 4, with the gain from 0xF213 (wide) or 0xF214 (narrow), or B3AA for AM. Register 40 is set to 04D2.

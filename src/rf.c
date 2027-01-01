@@ -22,18 +22,24 @@ void rf_squelch(int level) { squelch = (uint8_t)level; }
 /* ---- the factory's own values for this one radio, from 0xF000 in the memory chip ---- */
 
 static uint8_t power[3][64];             /* high, middle, low: four rows of 16, UHF, VHF, 200, 350 */
+static uint8_t sq[96];                   /* 0xF0C0: opening and closing levels for squelch 0 to 9, then four rows to take away: UHF, VHF, 200, 350 */
+static uint8_t gain[2] = { 45, 45 };     /* wide, narrow */
 static uint8_t trim = 8, mic = 13, tone_level = 63, dcs_level = 52, calibrated;
 
 void rf_calibrate(void)
 {
     uint8_t b[16];
     for (int i = 0; i < 3; i++) nor_read(0xF000 + (uint32_t)i * 64, power[i], 64);
+    nor_read(0xF0C0, sq, 96);
+    if (!sq[1] || sq[1] == 0xFF)             /* none: the values of a radio that was read */
+        for (int i = 0; i < 96; i++) sq[i] = (uint8_t)(i < 32 ? (i & 15) + (i < 16 ? 0x6D : 0x6C) : i < 48 ? 25 : i < 64 ? 1 : i < 80 ? 4 : 28);
     nor_read(0xF210, b, 16);
     calibrated = power[0][0] != 0xFF && power[0][0];
     if (!calibrated) return;
     mic = b[0] & 31;
     tone_level = b[1] & 127;
     dcs_level = b[2] & 127;
+    for (int i = 0; i < 2; i++) if (b[3 + i] && b[3 + i] < 64) gain[i] = b[3 + i];
     trim = b[6] > 16 ? 8 : b[6];         /* sixteen steps of half a part per million; 8 = none */
 }
 
@@ -64,14 +70,37 @@ void rf_init(void)
     rf_write(0x00, 0x8000);
     rf_write(0x00, 0x0000);
     for (unsigned i = 0; i < sizeof start / sizeof *start; i++) rf_write((uint8_t)start[i][0], start[i][1]);
-    rf_write(0x40, (uint16_t)((rf_read(0x40) & 0xF000) | 0x04E0));
+    rf_write(0x40, (uint16_t)((rf_read(0x40) & 0xF000) | 0x04D2));
     rf_write(0x7D, (uint16_t)(0xE940 | mic));
     rf_write(0x36, 0x0000);              /* power amplifier bias: none */
     rf_write(0x47, 0x6040);              /* sound off */
 }
 
+/* How much weaker a signal reads on this band than on most of VHF: the factory's row for it, as Baofeng's firmware picks it. */
+static int weaker(uint32_t f)
+{
+    int mhz = (int)(f / 100000), i;
+    if (mhz >= 400) { i = (mhz - 400) / 10; return sq[32 + (i > 9 ? 9 : i)]; }
+    if (mhz >= 300) { i = mhz < 350 ? 0 : (mhz - 350) / 5; return sq[80 + (i > 9 ? 9 : i)]; }
+    if (mhz >= 200) { i = (mhz - 200) / 5; return sq[64 + (i > 12 ? 12 : i)]; }
+    if (mhz >= 130 && mhz < 180) { i = (mhz - 130) / 5; return sq[48 + i]; }
+    return -1;
+}
+
+static uint16_t levels(uint32_t f)       /* the squelch register: opens at the high byte, closes below the low one */
+{
+    int w = weaker(f), hi, lo;
+    if (!squelch) return 0x1000;
+    if (w < 0) { hi = sq[9] - sq[48]; lo = hi - 3; }
+    else { hi = sq[squelch] - w; lo = sq[16 + squelch] - w; }
+    return hi < 2 || hi > 255 || lo < 1 || lo > hi ? 0x6F6E : (uint16_t)(hi << 8 | lo);
+}
+
+static uint32_t at;                      /* the frequency in use */
+
 static void tune(uint32_t f, int narrow)
 {
+    at = f;
     board_path(f < 30000000 ? PATH_VHF : PATH_UHF);
     rf_write(0x30, 0x0000);
     rf_write(0x37, 0x1F0F);
@@ -79,8 +108,7 @@ static void tune(uint32_t f, int narrow)
     rf_write(0x38, (uint16_t)f);
     rf_write(0x39, (uint16_t)(f >> 16));
     rf_write(0x43, narrow ? 0x4048 : 0x3028);
-    uint16_t open = (uint16_t)(squelch ? 0x73 + squelch * 2 : 1);
-    rf_write(0x78, (uint16_t)(open << 8 | (open - 1)));
+    rf_write(0x78, levels(at));
     rf_write(0x30, 0x0200);
     rf_write(0x30, RX_ON);
 }
@@ -103,7 +131,11 @@ void rf_tune(const chan_t *c)
     tune(c->rx, c->flags & CH_NARROW);
 }
 
-int rf_strength(void) { return rf_read(0x67) & 0x1FF; }
+int rf_strength(void)                    /* evened out between bands */
+{
+    int w = weaker(at);
+    return (rf_read(0x67) & 0x1FF) + (w < 0 ? 0 : w);
+}
 
 int rf_open(const chan_t *c)
 {
@@ -121,8 +153,8 @@ void rf_sound(const chan_t *c, int on)
         rf_write(0x47, 0x6040);
         return;
     }
-    rf_write(0x48, 0xB3A8);
     rf_write(0x47, c->flags & CH_AM ? 0x6740 : 0x6140);
+    rf_write(0x48, c->flags & CH_AM ? 0xB3AA : (uint16_t)(0x800F | gain[c->flags & CH_NARROW ? 1 : 0] << 4));
     board_audio(1);
 }
 

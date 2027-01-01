@@ -26,11 +26,14 @@ static void show(void)
 static int meaning(int raw)
 {
     switch (raw) {
-    case 2: case 11: return KEY_OK;                       /* green, 5 */
-    case 3: case 7: return KEY_UP;                        /* up, 2 */
+    case 2: return KEY_OK;                                /* green */
+    case 3: return KEY_UP;
     case 4: case 15: return KEY_DOWN;                     /* down, 8 */
-    case 5: case 9: return KEY_BACK;                      /* blue, star */
-    case 13: return KEY_AB;                               /* 0 */
+    case 5: return KEY_BACK;                              /* blue */
+    case 6: case 7: case 8: return KEY_1 + raw - 6;       /* 1, 2, 3 */
+    case 10: case 11: case 12: return KEY_4 + raw - 10;   /* 4, 5, 6 */
+    case 9: return KEY_QUICK;                             /* star */
+    case 13: return KEY_AB;                               /* 0: the listen-only lock, GPS on or off, empty the list */
     case 1: return KEY_SCAN;                              /* SK1, the flashlight key in the original */
     case 0: return KEY_WATCH;                             /* SK2 */
     default: return -1;
@@ -52,7 +55,7 @@ static void keys(uint32_t now)
     } else if (sure >= 0 && (int32_t)(now - again) >= 0) {
         int m = meaning(sure);
         again = now + 120;
-        if (m == KEY_UP || m == KEY_DOWN) ui_key(&ui, m);
+        if (m == KEY_UP || m == KEY_DOWN || (m == KEY_2 && ui.screen != SC_QUICK)) ui_key(&ui, m);
     }
     if (board_cable_busy()) { ui_key(&ui, KEY_PTT_OFF); ptt = 0; return; }       /* data, not a finger */
     ptt = (uint8_t)(ptt << 1 | board_ptt());
@@ -69,6 +72,7 @@ static void power_switch(uint32_t now)
     else if (now - off > 60) {
         radio_stop();
         store_keep(&ui);
+        board_torch(0);
         board_power_cut();
         for (;;) board_service();
     }
@@ -109,7 +113,7 @@ const char *link_facts(void)
 {
     static char s[170];
     static const uint8_t regs[] = { 0x00, 0x30, 0x38, 0x39, 0x67, 0x0C };
-    char *p = add(s, "KRAKEN 0.7 board M");
+    char *p = add(s, "KRAKEN 0.8 board M");
     p = add_n(p, board == BOARD_M4 ? 4 : 0, 10);
     p = add(p, " mhz ");
     p = add_n(p, board_mhz(), 10);
@@ -175,6 +179,8 @@ void kraken_main(void)
         ui.pc = 0;
         if (now - keyed >= 8) { keyed = now; keys(now); }
         ui_tick(&ui, now);
+        static uint8_t torch;
+        if (torch != ui.torch) { torch = ui.torch; board_torch(torch); }
         gps(now);
         if (found) radio_poll(&ui, now);
         if (ui.screen == SC_TX || ui.screen == SC_RX) changed = now;

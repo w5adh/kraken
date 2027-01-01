@@ -105,7 +105,7 @@ extern uint32_t dcs_word(unsigned);
 static uint16_t rf_value(int r)
 {
     ev_t *e = heard();
-    int s = e && now() - tuned > 4 ? (int)e->y : 98 + (int)(steps / 977 % 7);
+    int s = e && now() - tuned > 4 ? (int)e->y : (tuned_to() < 30000000 ? 98 : 73) + (int)(steps / 977 % 7);      /* noise reads lower on UHF, as the factory's table says */
     if (r == 0x67) return (uint16_t)s;
     if (r == 0x0C) {
         uint16_t v = 0;
@@ -381,7 +381,7 @@ static void finish(const char *how)
     if (g_lost * 500 > g_read) { printf("  FAILED: too many GPS bytes lost\n"); failed = 1; }
     if (!strcmp(how, "power let go") && !lvl(gps_pin)) { printf("  FAILED: GPS left on\n"); failed = 1; }
     if (rf[0x30] & 0xE) { printf("  FAILED: still transmitting\n"); failed = 1; }
-    for (int i = 0; i < nev; i++) if (strchr("xht", ev[i].k) && !ev[i].done) left++;
+    for (int i = 0; i < nev; i++) if (strchr("xhtl", ev[i].k) && !ev[i].done) left++;
     printf("  %s at %.0f ms, stack %u bytes, %s\n", how, now(), 0x200057F0 - low_sp, failed || left ? "FAILED" : "every check passed");
     exit(failed || left ? 1 : 0);
 }
@@ -598,6 +598,7 @@ static void look(void)
     for (int i = 0; i < nev; i++) {
         if (ev[i].done || t < ev[i].a) continue;
         if (ev[i].k == 'x') { shot(ev[i].name); ev[i].done = 1; if (!lit || !lvl(PIN(A, 4))) { printf("  FAILED: screen dark at %.0f\n", t); failed = 1; } }
+        if (ev[i].k == 'l') { ev[i].done = 1; if ((unsigned)lvl(PIN(F, 4)) != ev[i].x) { printf("  FAILED: flashlight wrong at %.0f\n", t); failed = 1; } }
         if (ev[i].k == 'h') {
             uint32_t s = audio();
             ev[i].done = 1;
@@ -650,6 +651,7 @@ int main(int c, char **v)
         else if (!strcmp(k, "off")) { e->k = 'o'; sscanf(line, "%*s %lf", &e->a); e->b = 1e12; }
         else if (!strcmp(k, "update")) { e->k = 'u'; sscanf(line, "%*s %lf", &e->a); }
         else if (!strcmp(k, "shot")) { e->k = 'x'; sscanf(line, "%*s %lf %39s", &e->a, e->name); }
+        else if (!strcmp(k, "torch")) { e->k = 'l'; sscanf(line, "%*s %lf %u", &e->a, &e->x); }
         else if (!strcmp(k, "hear")) { e->k = 'h'; sscanf(line, "%*s %lf %u", &e->a, &e->x); }
         else if (!strcmp(k, "gps")) { e->k = 'g'; sscanf(line, "%*s %lf %u %u %u %lf", &e->a, &e->x, &e->y, &e->z, &e->b); }
         else if (!strcmp(k, "send")) { e->k = 't'; sscanf(line, "%*s %lf %u %u %x", &e->a, &e->x, &e->z, &e->y); }

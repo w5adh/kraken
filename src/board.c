@@ -138,6 +138,7 @@ void board_path_tx(int path)
     else if (path == PATH_UHF) hi(P->tx_uhf);
 }
 
+void board_torch(int on) { if (on) hi(PIN(F, 4)); else lo(PIN(F, 4)); }
 void board_lamp(int on) { if (on) hi(P->lamp); else lo(P->lamp); }
 
 void board_audio(int on)

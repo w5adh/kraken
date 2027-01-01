@@ -30,6 +30,7 @@ Works in the simulator: receive, dual watch, missed calls, scan, band scope, tra
 | `sim/readback.c`, `sim/names.c` | Check a channel list is read correctly and its names fit |
 | `web/` | The same code in a web page |
 | `sim/gps.py`, `sim/gps_unit.c` | A pretend GPS receiver, damaged messages, and the clock checked hour by hour to 2059 |
+| `sim/quick.py` | Everything in the quick menu, and a weak UHF call |
 | `sim/side.py` | The side keys, single watch, and that nothing is drawn under the radio's frame |
 | `sim/missed.py` | Leaves the simulated radio alone through some calls and checks the missed calls list |
 | `site/` | Builds the website into `docs/`; see `site/README.md` |

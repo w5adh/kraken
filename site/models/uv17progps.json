@@ -4,7 +4,7 @@
   "short": "UV-17 Pro GPS",
   "protocol": "kdh",
   "answers": "^UV-?17 ?PRO",
-  "version": "0.7",
+  "version": "0.8",
   "date": "2026-12-31",
   "firmware": "../build/kraken.bin",
   "backup": "../build/backup.bin",

@@ -14,7 +14,7 @@ JS = r"""async ([w, sample, theme, steps]) => {
   x.start(1, 0); x.hours(-6);
   const say = t => { let c = 0; for (const k of t) c ^= k.charCodeAt(0); for (const k of '$' + t + '*' + c.toString(16).toUpperCase().padStart(2, '0') + '\r\n') x.gps(k.charCodeAt(0)); };
   const sky = () => { say('GNGGA,002400.000,3906.0000,N,09434.8000,W,1,11,0.9,277.0,M,-28.0,M,,'); say('GNRMC,002400.000,A,3906.0000,N,09434.8000,W,14.0,45.0,010127,,,A'); x.tick(9e6 + 1000); };
-  const key = {menu: 2, up: 0, down: 1, back: 3, ab: 4, talk: 5};
+  const key = { sk2: 8, star: 9, n1: 10, n4: 13, menu: 2, up: 0, down: 1, back: 3, ab: 4, talk: 5};
   if (steps[0] !== 'start') {
     x.press(3);
     if (theme) { for (const k of [2, 1, 1, 1, 1, 1, 1, 1, 2]) x.press(k); for (let i = 0; i < theme; i++) x.press(1); x.press(2); x.press(3); }
@@ -28,7 +28,7 @@ JS = r"""async ([w, sample, theme, steps]) => {
 }"""
 D = "down"
 SHOTS = {"startup": (0, ["start"]), "home": (0, []), "receiving": (0, ["rx8", 12]), "transmitting": (0, ["talk", 4]), "listen": (0, ["up", "up", "talk"]),
-         "menu": (0, ["menu"]), "channels": (0, ["menu", "menu"]), "zones": (0, ["menu", D, "menu"]), "missed": (0, ["gone", "back"]), "missed-home": (0, ["gone"]), "single": (0, [8, 8]), "gps": (0, ["sky", "menu", D, D, D, D, D, "menu"]), "clock": (0, ["sky", "menu", D, D, D, D, D, D, "menu"]),
+         "menu": (0, ["menu"]), "channels": (0, ["menu", "menu"]), "zones": (0, ["menu", D, "menu"]), "missed": (0, ["gone", "menu", D, D, D, D, "menu"]), "missed-home": (0, ["gone"]), "quick": (0, ["star", "n4", "n4", "n1"]), "single": (0, ["sk2"]), "gps": (0, ["sky", "menu", D, D, D, D, D, "menu"]), "clock": (0, ["sky", "menu", D, D, D, D, D, D, "menu"]),
          "scope": (0, ["ab", "menu", D, D, D, "menu"])}
 NAMES = ["abyss", "blood-tide", "kelp", "treasure", "deep-violet", "ice", "sandbar", "ink", "night-watch", "daylight"]
 SHOTS.update({"color-" + n: (i, [[], ["rx7", 9], ["menu"]][i % 3]) for i, n in enumerate(NAMES)})
