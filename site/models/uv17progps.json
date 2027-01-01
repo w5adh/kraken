@@ -1,0 +1,13 @@
+{
+  "id": "uv17progps",
+  "name": "Baofeng UV-17 Pro GPS",
+  "short": "UV-17 Pro GPS",
+  "protocol": "kdh",
+  "answers": "^UV-?17 ?PRO",
+  "version": "0.4",
+  "date": "2026-12-31",
+  "firmware": "../build/kraken.bin",
+  "backup": "../build/backup.bin",
+  "status": "Never tested on a real radio",
+  "power": "Turn the volume knob until it clicks off, then on again."
+}

@@ -1,0 +1,111 @@
+# Baofeng UV-17 Pro GPS: hardware notes for Kraken
+
+Source: Baofeng firmware `UV17PRO_401_NRF_V1.11_240808.kdhx`, decoded and read without a radio.
+SHA-256 `bcd22e47bdf2f50fa8169df92f872be8647abe99393c436e233636c0908aad3f`
+
+**Status: read from firmware files only. Nothing has been checked on a radio. Two different boards exist, and the owner's 1.03 radio is not confirmed as either one. The first sections describe the 1.11 file.**
+
+Marks: **R** = read directly in the 1.11 code. **I** = inferred.
+
+## Processor and loader
+
+| Item | Finding | Mark |
+|---|---|---|
+| Processor | ARM Cortex-M0 with STM32F0-style registers; fits the FT32F072 family used in the UV-32 | I |
+| Program start | 0x08001000, behind a 4 KB loader | R |
+| Program size | 120,392 bytes, about 117.6 KB | R |
+| Room for programs | 120 KB, if the flash is 128 KB as on the UV-32 | I |
+| Stack top | 0x20005798, so at least 22 KB of RAM | R |
+| File scrambling | Same `KDHT` / `RBGI` scheme as the UV-32 and UV-21 Pro | R |
+| Loader | Expected to be the same KDH loader | I |
+| Cable ID | `PROGRAMCOLORPROU`, model reply `UV17PRO` | R |
+
+## Pins
+
+| Part | Pins | Mark |
+|---|---|---|
+| Screen data D0-D7 | PB8-PB15 | R |
+| Screen select / command-data / write / reset | PC10 / PC12 / PF6 / PC11 | R |
+| Radio chip select / clock / data | PB0 / PC5 / PC4 | R |
+| FM broadcast chip clock / data | PC8 / PC7, two-wire, address byte 0x20 | R |
+| Receive path VHF / UHF | PC13 / PC6 (high = selected) | R |
+| Transmit path VHF / UHF | PC2 / PC3 (high = selected; Kraken holds both low) | R |
+| Speaker amplifier | PC14 (high = on) | R |
+| Audio source | PA12 (high = radio chip, low = FM chip) | R |
+| Backlight / power hold / power switch | PA4 high = on / PC15 high = stay on / PC0 high = switched off | R |
+| Keypad columns | PB2-PB5 | R |
+| Keypad rows | PB8-PB11, shared with the screen | R |
+| Memory chip select | PA8 | I |
+| Lamps and light | PD2 transmit lamp, PC9 probably the receive lamp, PF4 probably the flashlight | I |
+| PA10 | Read as an input; PTT on the UV-32 | I |
+
+## Screen
+
+160 x 128, 16-bit color, landscape (MADCTL 0x60). The start-up sequence matches an ST7735S.
+
+## Second board: UV-18 Pro NRF 1.03
+
+Source: `UV18Pro_NRF_NORX_V1.03_240306.kdhx`, SHA-256
+`f3c764a887be2b2d8185dcc314464c129f09f9bdb30b5183df44c7351ba85727`. A sister radio's firmware with
+the same version number as the owner's radio.
+
+**It is built for a different processor and a partly different board from the 1.11 file.**
+
+| Item | 1.11 (UV-17 Pro, "401") | 1.03 (UV-18 Pro) | Same? |
+|---|---|---|---|
+| Processor | Cortex-M0, STM32F0-style | Cortex-M4 class, STM32F1-style registers, no floating-point code seen (fits an Artery AT32F415-type part, inferred) | No |
+| File scrambling, start address 0x08001000 | KDHT / RBGI | KDHT / RBGI | Yes |
+| Cable ID | PROGRAMCOLORPROU | PROGRAMCOLORPROU | Yes |
+| Screen | ST7735S type, 160 x 128 | Same type, size and start-up values | Yes |
+| Screen data, select, command-data, reset | PB8-15, PC10, PC12, PC11 | PB8-15, PC10, PC12, PC11 | Yes |
+| Screen write strobe | PF6 | PB7 | No |
+| Radio chip select / clock / data | PB0 / PC5 / PC4 | PB0 / PC5 / PC4 | Yes |
+| Memory chip select | PA8 | PA8 | Yes |
+| FM chip bus | PC7, PC8 | PC3, PD2 | No |
+| Keypad scan group | PB8-PB11 | PB9-PB12 | No |
+| Receive path VHF / UHF | PC13 / PC6 | PC13 / PC6 | Yes |
+| Transmit path VHF / UHF | PC2 / PC3 | **PA12** / PC7 | **No** |
+| Audio source | **PA12** | PC2 | **No** |
+| Speaker / backlight / power hold | PC14 / PA4 / PC15 | PC14 / PA4 / PC15 | Yes |
+| Power switch | PC0 | PC1 | No |
+
+Inference: the "401" in a file name marks the Cortex-M0 board, and plain "NRF" the Cortex-M4 one.
+A 1.03 radio would then freeze on 1.11 because that file is for the other processor. Not proven
+for the owner's radio.
+
+Design consequence: Kraken should read the processor ID at start-up, choose the matching pin set,
+and stop with nothing driven if it recognizes neither.
+
+## Compared with the UV-32
+
+About 44% of the 1.11 code matches UV-32 stock 0.30 in instruction runs. The processor family, file format and cable ID match. The screen, radio-chip bus, FM chip and keypad wiring do not, so **a UV-32 build must never be loaded on this radio**.
+
+## Still unknown
+
+- Which of the two boards the owner's UV-17 Pro GPS (1.03) has
+- Which of key codes 2 to 5 is Menu, Up, Down and Back
+- Battery reading, GPS power
+- A tested way back to stock 1.03
+
+## Channel memory
+
+Read from CHIRP's driver and matched to addresses in both firmware files: 1,000 records of 32 bytes from address 0 (ten zones of 100), zone names at 0xA200, 16 bytes each. Kraken reads it and never writes it.
+
+PA12 is only an audio switch on the 1.11 board but the VHF **transmit** switch on the 1.03 board, so the processor check has to come before any pin is touched.
+
+
+## Transmit (both firmware files agree)
+
+Order: speaker and receive paths off; chip register 0x37 = 0x1D0F; 0x30 = 0; frequency in 0x38 and 0x39; width in 0x43; tone in 0x51, 0x07, 0x08, 0x52; 0x30 = 0xC1FE; amplifier setting in 0x36; then the transmit path pin.
+
+Factory values in the memory chip:
+
+| Address | What |
+|---|---|
+| 0xF000 / 0xF040 / 0xF080 | Amplifier setting for high / mid / low. Each has four rows of 16: 400 MHz up by 10, 130 MHz up by 3, 200 MHz up by 5, 350 MHz up by 5 |
+| 0xF210 | Microphone gain, tone level, digital code level; the seventh byte is the frequency trim, 8 = none, half a part per million a step |
+| 0xF230 | Band limits, sent as the answer to "F" on the cable |
+
+Register 0x36 is the setting in the high byte, and 0xFF (0xD7 on low power) in the low byte.
+
+In a channel record, bit 0x40 of byte 15 means **narrow**. CHIRP names that field "wide", but lists the choices as wide, narrow. Byte 14: 0 high, 1 low, 2 mid.

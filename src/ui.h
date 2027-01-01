@@ -1,0 +1,79 @@
+/* Kraken screens and what the keys do. Knows nothing about the radio's hardware. */
+#ifndef KRAKEN_UI_H
+#define KRAKEN_UI_H
+#include <stdint.h>
+
+struct font_s;
+#define NAME_LEN 12
+#define THEMES 10
+
+enum { CH_AM = 1, CH_LOW = 2, CH_LISTEN = 4, CH_NARROW = 8, CH_SKIP = 16, CH_MID = 32 };  /* CH_LISTEN: the user's lock */
+
+typedef struct {
+    char name[NAME_LEN + 1];
+    uint32_t rx, tx;                                      /* in units of 10 Hz; tx 0 = none */
+    uint16_t tone;                                        /* transmit tone, tenths of a hertz; 0 = none */
+    uint8_t flags;
+    uint16_t rx_tone;                                     /* as stored: 600 up = tenths of a hertz, 1 to 210 = DCS */
+} chan_t;
+
+typedef struct {
+    uint16_t bg, panel, low, line, arm, acc, hot, hotarm, hot2, text, mut;
+} theme_t;
+
+enum { SC_START, SC_HOME, SC_RX, SC_TX, SC_LOCKED, SC_MENU, SC_CHANNELS, SC_ZONES, SC_SCOPE, SC_GPS, SC_COLORS, SC_ABOUT, SC_MISSED };
+enum { REF_LOCK, REF_BAND, REF_TIME };                  /* locked, outside this radio's bands, talked too long */
+enum { KEY_UP, KEY_DOWN, KEY_OK, KEY_BACK, KEY_AB, KEY_PTT_ON, KEY_PTT_OFF };
+
+#define MISSED 12
+typedef struct { uint8_t zone, chan, count; uint32_t first, last; } missed_t;  /* times in ms since start */
+
+typedef struct {
+    uint8_t screen, active, theme, saved_theme;
+    uint8_t zone[2];
+    uint8_t chan[2];
+    uint8_t cursor, menu;
+    uint8_t scanning;
+    uint8_t rx_side;                                      /* which side the call is on */
+    uint8_t no_transmit, no_channels;                     /* the factory calibration is missing; nothing is stored */
+    uint8_t refused;                                      /* why PTT did nothing: a REF_ value */
+    uint8_t pc;                                           /* the PC is reading or writing channels */
+    uint8_t meter;                                        /* lit suckers, 0 to 10 */
+    uint8_t battery;                                      /* 0 to 100, 255 = not known */
+    uint8_t hour, minute;                                 /* hour 255 = not known */
+    uint16_t seconds;                                     /* of this call */
+    uint8_t gps_fix, sats;
+    int32_t lat, lon;                                     /* ten-thousandths of a degree */
+    int16_t alt_ft, heading;
+    missed_t missed[MISSED];                              /* newest first; kept until the radio is switched off */
+    uint8_t missed_n, unseen;                             /* unseen: calls since the list was last opened */
+    missed_t wait;                                        /* a call that just ended; a key press within ten seconds clears it */
+    uint32_t now, touched;                                /* ms; touched = the last key press */
+    uint32_t scope_mid;                                   /* 10 Hz units */
+    uint8_t scope[32];                                    /* 0 to 54 */
+} ui_t;
+
+/* The channel store: a demo list now, the radio's own memory later. */
+int store_zones(void);
+const char *store_zone_name(int zone);
+int store_count(int zone);
+void store_get(int zone, int i, chan_t *out);
+int store_total(void);
+void store_set_lock(int zone, int i, int locked);
+
+extern const theme_t themes[THEMES];
+extern const char *const theme_names[THEMES];
+
+uint32_t dcs_word(unsigned index);                        /* the 23-bit word for a stored DCS number */
+int dcs_code(unsigned index);
+int ui_in_band(uint32_t f);
+int ui_can_transmit(const chan_t *c);
+void ui_init(ui_t *u);
+void ui_key(ui_t *u, int key);
+void ui_heard(ui_t *u, int zone, int chan, uint32_t from, uint32_t to);  /* a call has ended */
+void ui_tick(ui_t *u, uint32_t now);                      /* call often */
+void ui_draw(const ui_t *u);                              /* draws the current strip */
+int ui_fit(const char *call, const char *place, int w, const struct font_s **f, const struct font_s **p);
+int ui_split(const char *name, char *call, char *place);  /* 1 = CALLSIGN/PLACE */
+
+#endif

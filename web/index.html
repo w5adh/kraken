@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kraken radio preview</title>
+<meta name="claude:search" content="A clickable handheld radio that runs the Kraken firmware screens in the browser. Press the radio's keys to move through channels, zones, color schemes, band scope and GPS, hold push-to-talk, or simulate an incoming call. A black radio with a small color screen on a deep sea background. Also called a web emulator or simulator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700;800&display=swap">
+<style>
+:root{--sea:#0b3d49;--deep:#072a34;--foam:#f2f7ee;--mist:#b9d6d4;--teal:#4fe0c6;--coral:#ff7a45}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--sea);color:var(--foam);font:500 17px/1.5 'Barlow Semi Condensed',system-ui,sans-serif;color-scheme:dark;overflow-x:clip}
+main{display:flex;flex-wrap:wrap;gap:28px 56px;justify-content:center;align-items:flex-start;max-width:1080px;margin:auto;padding:28px 16px 40px}
+h1{font-size:40px;line-height:1.05;font-weight:800;margin:0 0 10px}h2{font-size:22px;line-height:1.2;font-weight:700;margin:26px 0 8px}p{margin:0 0 10px;max-width:60ch}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}:focus-visible{outline:3px solid var(--foam);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+.radio{position:relative;flex:0 0 auto;width:min(352px,100%);margin-top:52px;background:linear-gradient(100deg,#2a2d2e,#17191a 40%,#0e1011);border-radius:34px 34px 26px 26px;padding:20px 16px 18px;box-shadow:inset 2px 2px 0 #45494a,inset -3px -3px 0 #060707,14px 16px 0 var(--deep)}
+.radio::before,.radio::after{content:"";position:absolute;background:linear-gradient(90deg,#3a3d3e,#111314)}
+.radio::before{left:46px;top:-52px;width:34px;height:56px;border-radius:8px 8px 0 0}
+.radio::after{right:44px;top:-30px;width:56px;height:34px;border-radius:8px 8px 0 0}
+.glass{background:#050606;border-radius:16px;padding:12px;box-shadow:inset 0 0 0 1px #3b3f40}
+canvas{display:block;width:100%;aspect-ratio:5/4;image-rendering:pixelated;border-radius:3px}
+.keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:16px}
+.keys button{min-height:52px;border:0;border-radius:12px;background:#24282a;box-shadow:inset 1px 1px 0 #4a5052,0 3px 0 #050606;font-weight:700;font-size:16px}
+.keys button:active,.ptt.on{transform:translateY(2px);box-shadow:inset 1px 1px 0 #4a5052}
+.keys .ok{color:#54e07c}.keys .back{color:#62b4ff}
+.ptt{width:100%;min-height:64px;margin-top:12px;border:0;border-radius:14px;background:#3a2019;color:#ffc3a8;font-weight:800;font-size:19px;box-shadow:inset 1px 1px 0 #7a4634,0 3px 0 #050606;user-select:none;-webkit-user-select:none;touch-action:none}
+.ptt.on{background:var(--coral);color:#1c0a03}
+</style>
+<section class="radio" aria-label="Simulated radio">
+<div class="glass"><canvas id="lcd" width="160" height="128" role="img" aria-label="Kraken startup screen"></canvas></div>
+<div class="keys">
+<button class="ok" data-k="2">Menu</button><button data-k="0" aria-label="Up"><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><path d="M2 12 11 3l9 9" fill="none" stroke="currentColor" stroke-width="3.5"/></svg></button><button data-k="1" aria-label="Down"><svg width="22" height="14" viewBox="0 0 22 14" aria-hidden="true"><path d="M2 2l9 9 9-9" fill="none" stroke="currentColor" stroke-width="3.5"/></svg></button><button class="back" data-k="3">Back</button>
+<button data-k="4" style="grid-column:span 4">A/B</button>
+</div>
+<button class="ptt" id="ptt">Hold to talk</button>
+</section>
+<style>
+.info{flex:1 1 340px;max-width:480px}
+.call{display:flex;flex-wrap:wrap;gap:14px;align-items:center;background:var(--deep);border-radius:16px;padding:16px}
+.call button{min-height:48px;padding:0 20px;border:0;border-radius:12px;background:var(--teal);color:#04121c;font-weight:800}
+.call label{flex:1 1 150px;color:var(--mist)}input{width:100%;height:32px;accent-color:var(--teal)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;margin:0}dt{font-weight:700;color:var(--teal)}dd{margin:0;color:var(--mist)}
+.note{color:var(--mist);margin-top:22px}
+</style>
+<section class="info">
+<h1>Kraken radio preview</h1>
+<p>This runs the actual Kraken screen and key code. What you see is every pixel the radio's 160 by 128 screen would show.</p>
+<h2>Incoming call</h2>
+<div class="call"><button id="rx" aria-pressed="false">Start a call</button><label for="sig">Signal strength<input id="sig" type="range" min="0" max="10" value="8"></label></div>
+<h2>Keys</h2>
+<dl>
+<dt>Menu</dt><dd>Opens the menu and chooses</dd>
+<dt>Up, Down</dt><dd>Changes channel, or moves through a list</dd>
+<dt>Back</dt><dd>Goes back, or stops a scan</dd>
+<dt>A/B</dt><dd>Switches sides. In Channels or Zones, turns the listen-only lock on or off</dd>
+<dt>Hold to talk</dt><dd>Transmits, unless the channel is listen only</dd>
+</dl>
+<p class="note" id="note">Nothing here transmits. GPS, band scope and battery readings are samples. The radio's own number keys and side keys are not set up yet.</p>
+</section>
+</main>
+<script src="channels.js"></script>
+<script src="kraken-code.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),ctx=$('lcd').getContext('2d');
+const names=['Startup','Home','Receiving','Transmitting','Listen only','Menu','Channels','Zones','Band scope','GPS','Colors','About'];
+const fail=()=>{$('note').textContent='The preview could not start in this browser. Try the latest Chrome, Edge, Firefox or Safari.'};
+const bytes=Uint8Array.from(atob(window.KRAKEN_WASM),c=>c.charCodeAt(0));
+WebAssembly.instantiate(bytes,{}).then(({instance:{exports:x}})=>{
+  const text=s=>{const m=new Uint8Array(x.memory.buffer,x.text_in(),16);m.fill(0);[...s].slice(0,12).forEach((c,i)=>m[i]=c.charCodeAt(0)&127)};
+  window.KRAKEN_CHANNELS.forEach(([zone,list],z)=>{text(zone);x.add_zone(z);list.forEach(([n,rx,tx,tone])=>{text(n);x.add_chan(z,rx,tx,tone,0)})});
+  x.start(3,3);
+  let t0=Date.now(),calling=false,held=false,last=-1;
+  const draw=()=>{
+    const d=new Date();x.clock(d.getHours(),d.getMinutes(),Math.floor((Date.now()-t0)/1000));
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(x.memory.buffer,x.draw(),160*128*4),160,128),0,0);
+    const w=x.where();if(w!==last){last=w;$('lcd').setAttribute('aria-label','Kraken '+names[w]+' screen')}
+    if(calling&&w!==2&&w!==3&&w!==4)setCall(false);
+  };
+  const setCall=on=>{
+    if(on){if(x.where()===0)x.press(3);for(let i=0;i<3&&x.where()!==1;i++)x.press(3)}
+    x.receive(on?1:0,+$('sig').value);calling=on&&x.where()===2;if(calling)t0=Date.now();
+    $('rx').textContent=calling?'End the call':'Start a call';$('rx').setAttribute('aria-pressed',calling);
+  };
+  document.querySelectorAll('[data-k]').forEach(b=>b.addEventListener('click',()=>{x.press(+b.dataset.k);draw()}));
+  const talk=on=>{if(on===held)return;held=on;if(on){if(calling)setCall(false);t0=Date.now()}x.press(on?5:6);$('ptt').classList.toggle('on',on);draw()};
+  const p=$('ptt');
+  p.addEventListener('pointerdown',e=>{p.setPointerCapture(e.pointerId);talk(true)});
+  for(const e of['pointerup','pointercancel','lostpointercapture','blur'])p.addEventListener(e,()=>talk(false));
+  p.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();talk(true)}});
+  p.addEventListener('keyup',e=>{if(e.key===' '||e.key==='Enter')talk(false)});
+  p.addEventListener('contextmenu',e=>e.preventDefault());
+  $('rx').addEventListener('click',()=>{setCall(!calling);draw()});
+  $('sig').addEventListener('input',()=>{if(calling)x.receive(1,+$('sig').value);draw()});
+  setInterval(()=>{x.scan_step();draw()},250);
+  draw();setTimeout(()=>{if(x.where()===0){x.press(3);draw()}},1800);
+}).catch(fail);
+}
+</script>
+</body>
+</html>

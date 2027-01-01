@@ -1,0 +1,120 @@
+#include "link.h"
+#include "board.h"
+#include "gfx.h"
+
+static const char hello[] = "PROGRAMCOLORPROU";
+static uint8_t in[70], have, on, wrote;
+static uint32_t t_last;
+
+/* Writes are gathered a sector at a time in the screen's drawing buffer, which is free meanwhile. */
+#define BUF ((uint8_t *)gfx_buf)
+static uint32_t sector = ~0u;
+static uint8_t dirty;
+
+static int flush(void)
+{
+    int ok = 1;
+    if (dirty) {
+        ok = nor_erase(sector) && nor_program(sector, BUF, 4096);
+        if (!ok) ok = nor_erase(sector) && nor_program(sector, BUF, 4096);
+    }
+    dirty = 0;
+    sector = ~0u;
+    return ok;
+}
+
+static void scramble(uint8_t *p)
+{
+    for (int i = 0; i < 64; i++) {
+        uint8_t k = (uint8_t)"CO 7"[i & 3];
+        if (k != ' ' && p[i] && p[i] != 0xFF && p[i] != k && p[i] != (k ^ 0xFF)) p[i] ^= k;
+    }
+}
+
+static int command(void)                 /* 0 = more to come, else how many bytes were used up */
+{
+    static const uint8_t ack = 6;
+    uint8_t out[68];
+    uint32_t a = (uint32_t)in[1] << 8 | in[2];
+    switch (in[0]) {
+    case 'F':                            /* the band limits, as the original answers */
+        nor_read(0xF230, out, 16);
+        board_send(out, 16);
+        return 1;
+    case 'M':
+        board_send("UV17PRO", 7);
+        return 1;
+    case 'S':
+        if (have < 25) return 0;
+        board_send(&ack, 1);
+        return 25;
+    case 'R':
+        if (have < 4) return 0;
+        if (in[3] != 64 || a > 0xFFC0) return 4;
+        if (!flush()) return 4;
+        for (int i = 0; i < 4; i++) out[i] = in[i];
+        nor_read(a, out + 4, 64);
+        if (a < 0xF000) scramble(out + 4);
+        board_send(out, 68);
+        return 4;
+    case 'W':
+        if (have < 4) return 0;
+        if (in[3] != 64) return 4;
+        if (have < 68) return 0;
+        if ((a & 63) || !nor_may_write(a, 64)) return 68;            /* no answer: refused */
+        if (sector != (a & ~0xFFFu)) {
+            if (!flush()) return 68;
+            sector = a & ~0xFFFu;
+            nor_read(sector, BUF, 4096);
+        }
+        scramble(in + 4);
+        for (uint32_t i = 0; i < 64; i++)
+            if (BUF[(a & 0xFFF) + i] != in[4 + i]) { BUF[(a & 0xFFF) + i] = in[4 + i]; dirty = wrote = 1; }
+        board_send(&ack, 1);
+        return 68;
+    default:
+        return 1;
+    }
+}
+
+int link_poll(uint32_t now)
+{
+    int c;
+    static uint8_t n;
+    while ((c = board_byte()) >= 0) {
+        t_last = now;
+        if (!on) {
+            if (c == '?' && !n) {        /* the flashing page asks how things are */
+                const char *s = link_facts();
+                int k = 0;
+                while (s[k]) k++;
+                board_send(s, k);
+                continue;
+            }
+            n = c == hello[n] ? n + 1 : c == hello[0];
+            if (n < 16) continue;
+            n = 0;
+            on = 1;
+            have = 0;
+            wrote = 0;
+            sector = ~0u;
+            dirty = 0;
+            board_send("\x06", 1);
+            return 1;                    /* the screen is drawn now, before its buffer is borrowed */
+        }
+        if (have < sizeof in) in[have++] = (uint8_t)c;
+        int k = command();
+        if (k) {
+            for (int i = k; i < have; i++) in[i - k] = in[i];
+            have = have > k ? (uint8_t)(have - k) : 0;
+        }
+        now = clock_ms();
+        t_last = now;
+        board_service();
+    }
+    if (!on) return 0;
+    if (now - t_last > 300 && dirty) flush();
+    if (now - t_last < 2500) return 1;
+    on = 0;
+    return wrote ? 2 : 3;
+}

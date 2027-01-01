@@ -1,0 +1,156 @@
+#include "board.h"
+#include "gfx.h"
+#include "link.h"
+#include "radio.h"
+#include "rf.h"
+#include "store.h"
+#include "ui.h"
+
+#define UNKNOWN 255                      /* readings Kraken cannot take yet; the screen leaves them out */
+
+static ui_t ui;
+
+static void show(void)
+{
+    static uint8_t strip;
+    int y = strip * STRIP_H;
+    gfx_strip(y);
+    ui_draw(&ui);
+    lcd_window(0, y, LCD_W, STRIP_H);
+    lcd_pixels(gfx_buf, LCD_W * STRIP_H);
+    strip = (strip + 1) % (LCD_H / STRIP_H);
+}
+
+/* Raw codes to what they do. The number keys double as arrows, Menu and Back, because which of the
+ * four top keys is which could not be settled from Baofeng's files. */
+static int meaning(int raw)
+{
+    switch (raw) {
+    case 3: case 11: return KEY_OK;                       /* Menu, 5 */
+    case 4: case 7: return KEY_UP;                        /* up, 2 */
+    case 2: case 15: return KEY_DOWN;                     /* down, 8 */
+    case 5: case 9: return KEY_BACK;                      /* blue key, star */
+    case 0: case 13: return KEY_AB;                       /* a side key, 0 */
+    default: return -1;
+    }
+}
+
+static void keys(uint32_t now)
+{
+    static int8_t last = -1, sure = -1;
+    static uint32_t since, again;
+    static uint8_t ptt = 0xFE, free;                      /* PTT must be seen let go once before it counts */
+    int k = board_key();
+    if (k != last) { last = (int8_t)k; since = now; }
+    else if (now - since >= 25 && k != sure) {
+        sure = (int8_t)k;
+        again = now + 500;
+        int m = k < 0 ? -1 : meaning(k);
+        if (m >= 0) ui_key(&ui, m);
+    } else if (sure >= 0 && (int32_t)(now - again) >= 0) {
+        int m = meaning(sure);
+        again = now + 120;
+        if (m == KEY_UP || m == KEY_DOWN) ui_key(&ui, m);
+    }
+    if (board_cable_busy()) { ui_key(&ui, KEY_PTT_OFF); ptt = 0; return; }       /* data, not a finger */
+    ptt = (uint8_t)(ptt << 1 | board_ptt());
+    if (!ptt) free = 1;
+    if (free && (ptt & 15) == 15 && ui.screen != SC_LOCKED) ui_key(&ui, KEY_PTT_ON);
+    if (!(ptt & 7)) ui_key(&ui, KEY_PTT_OFF);
+}
+
+static void power_switch(uint32_t now)
+{
+    static uint32_t off;
+    if (!board_switched_off()) { off = 0; return; }
+    if (!off) off = now | 1;
+    else if (now - off > 60) {
+        radio_stop();
+        store_keep(&ui);
+        board_power_cut();
+        for (;;) board_service();
+    }
+}
+
+static char *add(char *p, const char *s) { while (*s) *p++ = *s++; *p = 0; return p; }
+static char *add_n(char *p, uint32_t v, uint32_t base)
+{
+    char t[11];
+    int n = 0;
+    do { t[n++] = "0123456789ABCDEF"[v % base]; v /= base; } while (v);
+    while (n) *p++ = t[--n];
+    *p = 0;
+    return p;
+}
+
+static int board, found;
+
+/* One line of facts for the PC, so a dark screen is not a dead end. */
+const char *link_facts(void)
+{
+    static char s[120];
+    static const uint8_t regs[] = { 0x00, 0x30, 0x38, 0x39, 0x67, 0x0C };
+    char *p = add(s, "KRAKEN 0.4 board M");
+    p = add_n(p, board == BOARD_M4 ? 4 : 0, 10);
+    p = add(p, " mhz ");
+    p = add_n(p, board_mhz(), 10);
+    p = add(p, " channels ");
+    p = add_n(p, (uint32_t)found, 10);
+    p = add(p, " screen ");
+    p = add_n(p, ui.screen, 10);
+    p = add(p, " chip");
+    for (unsigned i = 0; i < sizeof regs; i++) { *p++ = ' '; p = add_n(p, rf_read(regs[i]), 16); }
+    p = add(p, " key ");
+    p = add_n(p, (uint32_t)(board_key() + 1), 10);
+    add(p, "\r\n");
+    return s;
+}
+
+void kraken_main(void)
+{
+    board = board_detect();
+    if (board == BOARD_UNKNOWN) for (;;) { }              /* not one of ours: drive nothing */
+    board_init(board);
+    lcd_init();
+    ui_init(&ui);
+    ui.battery = ui.hour = UNKNOWN;
+    for (int i = 0; i < LCD_H / STRIP_H; i++) show();
+    lcd_on();
+    board_backlight(1);
+
+    found = store_load();
+    radio_init();
+    ui.no_transmit = !rf_can_send(14650000) || !rf_can_send(44600000);
+    for (int i = 0; i < 2; i++)                           /* start in the first zone that has channels */
+        while (found && !store_count(ui.zone[i])) ui.zone[i]++;
+    if (store_count(ui.zone[1]) > 1) ui.chan[1] = 1;
+    ui.no_channels = !found;
+    store_recall(&ui);
+    while (clock_ms() < 1800) board_service();
+    ui.screen = SC_HOME;
+
+    uint32_t keyed = 0, changed = 0;
+    for (;;) {
+        uint32_t now = clock_ms();
+        board_service();
+        power_switch(now);
+        int pc = link_poll(now);
+        if (pc == 1) {
+            if (!ui.pc) {
+                ui.pc = 1;
+                radio_stop();
+                ui.screen = SC_HOME;
+                ui.scanning = 0;
+                for (int i = 0; i < LCD_H / STRIP_H; i++) show();
+            }
+            continue;                                     /* the drawing buffer is in use */
+        }
+        if (pc == 2) board_restart();                     /* start again with the new channels */
+        ui.pc = 0;
+        if (now - keyed >= 8) { keyed = now; keys(now); }
+        if (found) radio_poll(&ui, now);
+        if (ui.screen == SC_TX || ui.screen == SC_RX) changed = now;
+        else if (now - changed > 5000) { changed = now; store_keep(&ui); }
+        show();
+    }
+}

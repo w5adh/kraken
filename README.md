@@ -1,1 +1,59 @@
-# kraken
+# Kraken
+
+New firmware for the Baofeng UV-17 Pro GPS, with a browser installer, a codeplug editor and an emulator.
+
+**Site:** <https://w5adh.github.io/kraken/>
+
+**Version 0.4 has never been on a radio.** Everything below was checked in a simulator only.
+
+Works in the simulator: receive, dual watch, missed calls, scan, band scope, transmit, zones, saved settings, listen-only locks, programming over the cable. Not built: GPS, clock, battery reading, FM broadcast, typing in a frequency.
+
+## What is here
+
+| Path | What |
+|---|---|
+| `src/ui.c` | Every screen, the key rules and the listen-only lock |
+| `src/gfx.c` | Drawing, in 16-row strips so it needs only 5 KB of memory |
+| `src/board.c` | Reads the processor ID, picks the matching pins; screen, keys, time, memory chip, radio chip wires |
+| `src/rf.c`, `src/dcs.c` | Tuning, squelch, tones, sound and transmit, with the factory's power and trim values |
+| `src/link.c` | The programming cable, in the same language as Baofeng's firmware |
+| `src/radio.c` | Dual watch, scan, calls and the band scope |
+| `src/store_radio.c` | Reads the channels Baofeng's software put in the radio |
+| `src/store_demo.c` | Sample channels for the key test |
+| `src/assets.c` | Fonts, artwork and the ten color schemes, made by `tools/make_assets.py` |
+| `backup/` | A one-page tool that lets a PC read the radio's own firmware and memory chip. It writes nothing |
+| `sim/backup.py` | Checks the backup tool's answers byte for byte on both boards, and Kraken's status line |
+| `sim/radio.c` | A simulated radio that runs the real image on either board and stops if it transmits when it should not |
+| `sim/run.py` | A day of simulated radio traffic with checks on what is heard |
+| `sim/keys.c` | Three million random key presses, checking the transmit rules |
+| `sim/readback.c`, `sim/names.c` | Check a channel list is read correctly and its names fit |
+| `web/` | The same code in a web page |
+| `sim/missed.py` | Leaves the simulated radio alone through some calls and checks the missed calls list |
+| `site/` | Builds the website into `docs/`; see `site/README.md` |
+| `notes/hardware-notes.md` | What was learned from Baofeng's files about the two boards |
+
+Loading the backup tool replaces the first part of the radio's own firmware, so the radio stops working until Kraken or a rebuilt original is loaded.
+
+## Build and test
+
+Needs `clang`, `lld`, `llvm-objcopy` and `gcc`.
+
+    make
+    make test
+    make site
+
+## Rules the code keeps
+
+- It transmits only while the talk key is held, for three minutes at most, only from 136 to 174, 220 to 260 and 400 to 480 MHz, and only if the factory calibration is there. A watchdog restarts the radio if the program hangs.
+- The factory calibration can never be written.
+- The channel name is always the largest text. In CALLSIGN/PLACE names, the place shrinks before the callsign does.
+- NOAA weather frequencies, aircraft channels, 243.0 MHz and channels with no transmit frequency are always listen only.
+- On a processor it does not recognize, Kraken touches no pins at all.
+
+The processor check cannot tell a UV-17 Pro GPS from a different radio with the same processor, such as a UV-32. The page checks the radio's model first.
+
+## Credits
+
+Pin and register facts were read from Baofeng firmware files; no Baofeng code is included. Lettering is Barlow Semi Condensed, SIL Open Font License 1.1.
+
+Start-up register values and the DCS word method follow common practice for this chip family. The channel layout was learned from CHIRP; no CHIRP code is included.

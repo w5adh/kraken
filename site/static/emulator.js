@@ -1,0 +1,67 @@
+"use strict";
+{
+let plug = null;
+const read = () => { try { plug = unpack(JSON.parse(localStorage.getItem("kraken-draft"))); } catch (e) { plug = null; } return plug; };
+/* ---- the emulator: Kraken's own screen and key code ---- */
+const names = ["Startup", "Home", "Receiving", "Transmitting", "Listen only", "Menu", "Channels", "Zones", "Band scope", "GPS", "Colors", "About", "Missed calls"];
+let fill = null;
+$("pad").append(..."1 2 3 4 5 6 7 8 9 * 0 #".split(" ").map(t => { const k = { 2: 0, 8: 1, 5: 2, "*": 3, 0: 4 }[t]; return el("button", { ...(k === undefined ? { disabled: true } : { "data-k": k }), "aria-label": t === "*" ? "Star" : t === "#" ? "Pound" : t }, t); }));
+$("eMine").onclick = () => fill && fill(true);
+$("eDemo").onclick = () => fill && fill(false);
+WebAssembly.instantiate(b64(KRAKEN.screen), {}).then(({ instance: { exports: x } }) => {
+  const text = s => { const m = new Uint8Array(x.memory.buffer, x.text_in(), 16); m.fill(0); [...s].slice(0, 12).forEach((c, i) => { m[i] = c.charCodeAt(0) & 127; }); };
+  const screens = [...document.querySelectorAll(".lcd")].map(c => c.getContext("2d"));
+  let t0 = Date.now(), calling = false, held = false, last = -1;
+  const paint = () => {
+    const s = Math.floor((Date.now() - t0) / 1000), w = x.where();
+    x.seconds(s); x.tick(performance.now());
+    if (w === 3 && s >= 180) x.timeout();
+    if (calling && w !== 2) call(false);
+    const img = new ImageData(new Uint8ClampedArray(x.memory.buffer, x.draw(), 160 * 128 * 4), 160, 128);
+    for (const c of screens) c.putImageData(img, 0, 0);
+    if (w !== last) { last = w; $("lcd").setAttribute("aria-label", "Kraken, " + names[w] + " screen"); }
+  };
+  const call = on => {
+    if (on) for (let i = 0; i < 4 && x.where() !== 1; i++) x.press(3);
+    x.receive(on ? 1 : 0, +$("sig").value);
+    calling = on && x.where() === 2;
+    if (calling) t0 = Date.now();
+    $("rx").textContent = calling ? "End the call" : "Start a call";
+    $("rx").setAttribute("aria-pressed", calling);
+  };
+  const press = k => { x.press(k); paint(); };
+  const talk = on => { if (on === held) return; held = on; if (on) { if (calling) call(false); t0 = Date.now(); } $("ptt").classList.toggle("on", on); press(on ? 5 : 6); };
+  fill = mine => {
+    if (mine && !read()) { say("me", "No channels yet. Read your radio or open a file in the codeplug editor, then come back.", "bad"); return false; }
+    const src = mine ? plug.map(z => [z.name, z.ch.filter(c => c && !problem(c)).map(c => [c.name || "NO NAME", c.rx, c.tx, c.tt, (c.rx >= 10800000 && c.rx < 13600000 ? 1 : 0) | (c.power === 1 ? 2 : c.power === 2 ? 32 : 0) | (c.narrow ? 8 : 0) | (c.scan ? 0 : 16)])]) : KRAKEN.sample;
+    const n = src.reduce((k, z) => k + z[1].length, 0);
+    if (!n) { say("me", "The codeplug editor's list is empty.", "bad"); return false; }
+    talk(false); call(false); x.clear();
+    for (let i = 0; i < 10; i++) { const [z, list] = src[i] || ["ZONE " + (i + 1), []]; text(z); x.add_zone(i); for (const [name, rx, tx, tone, flags] of list) { text(name); x.add_chan(i, rx, tx, tone, flags || 0); } }
+    x.start(mine ? -1 : 1, 0); x.press(3); paint();
+    say("me", mine ? "Showing your " + n + " channels." : "Showing sample channels.", mine ? "ok" : "");
+    return true;
+  };
+  document.querySelectorAll("[data-k]").forEach(b => { b.onclick = () => press(+b.dataset.k); });
+  const p = $("ptt");
+  p.onpointerdown = e => { p.setPointerCapture(e.pointerId); talk(true); };
+  p.onpointerup = p.onpointercancel = p.onlostpointercapture = p.onblur = () => talk(false);
+  p.oncontextmenu = e => e.preventDefault();
+  window.addEventListener("blur", () => talk(false));
+  const keys = { ArrowUp: 0, ArrowDown: 1, Enter: 2, Escape: 3 };
+  const mineKey = e => !(e.target.closest && e.target.closest("input,select") ) && (e.target === document.body || e.target === p || e.key !== "Enter" && e.key !== " ");
+  window.addEventListener("keydown", e => { if (!mineKey(e)) return; if (e.key === " ") { e.preventDefault(); talk(true); } else if (e.key in keys) { e.preventDefault(); press(keys[e.key]); } });
+  window.addEventListener("keyup", e => { if (e.key === " ") talk(false); });
+  $("rx").onclick = () => { call(!calling); paint(); };
+  $("gone").onclick = () => {
+    if (calling) call(false);
+    for (let i = 0; i < 4 && x.where() !== 1; i++) x.press(3);
+    const all = []; for (let z = 0; z < 10; z++) for (let c = 0; c < Math.min(x.count(z), 4); c++) all.push([z, c]);
+    for (let i = 0; i < 3 && all.length; i++) { const [[z, c]] = all.splice(Math.floor(Math.random() * all.length), 1); x.miss(z, c, 0, 1 + Math.floor(Math.random() * 3)); }
+    paint(); say("me", "Press Back on the radio to see them.", "ok");
+  };
+  $("sig").oninput = () => { if (calling) x.receive(1, +$("sig").value); paint(); };
+  if (location.hash !== "#mine" || !fill(true)) { const said = $("me").textContent; fill(false); if (said) say("me", said, "bad"); }
+  setInterval(() => { x.scan_step(); paint(); }, 300);
+}).catch(e => { log("emulator: " + e.message); say("me", "The emulator can't start in this browser.", "bad"); });
+}

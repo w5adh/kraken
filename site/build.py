@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Builds the whole site into ../docs, which GitHub Pages serves: home, flash/, emulator/, codeplug/ and static/.
+
+To add a radio: copy models/uv17progps.json to a new name, change its fields, point "firmware" and "backup" at its
+files, and run this again. The counter picks up the new model by itself. "protocol" must be "kdh" for now: a radio
+with another kind of loader needs its own code in cable.js first. For a new version, change "version" and "date".
+"""
+import base64, datetime, glob, hashlib, html, json, os, re, shutil, sys
+
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+read = lambda p: open(p, encoding="utf-8").read()
+b64 = lambda p: base64.b64encode(open(p, "rb").read()).decode()
+config, models, files = json.loads(read("config.json")), [], {}
+for p in sorted(glob.glob("models/*.json")):
+    m = json.loads(read(p))
+    missing = {"id", "name", "short", "protocol", "answers", "version", "date", "firmware", "backup", "status", "power"} - set(m)
+    if missing or m["protocol"] != "kdh" or not re.fullmatch(r"[a-z0-9-]{2,24}", m["id"]) or not re.fullmatch(r"[0-9a-z.-]{1,12}", m["version"]):
+        sys.exit("%s: missing %s, or a protocol, id or version this site can't use" % (p, sorted(missing)))
+    re.compile(m["answers"])
+    m["when"] = datetime.date.fromisoformat(m["date"]).strftime("%B %-d, %Y")
+    raw = open(m["firmware"], "rb").read()
+    m["sha"], m["size"], m["bin"] = hashlib.sha256(raw).hexdigest(), len(raw), "firmware/kraken-%s-%s.bin" % (m["id"], m["version"])
+    files[m["id"]] = {"firmware": b64(m.pop("firmware")), "backup": b64(m.pop("backup"))}
+    m["raw"] = raw
+    models.append(m)
+top = max(models, key=lambda m: m["date"])
+
+I = {  # icons, 24 by 24
+    "name": "M3 6h18v12H3zM6 10h9M6 14h5", "dual": "M4 4h16v7H4zM4 13h16v7H4z", "call": "M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0M12 12v8",
+    "talk": "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3", "lock": "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
+    "missed": "M4 5h16v11H9l-5 4zM12 8v3M12 13.5v.1",
+    "scan": "M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5", "scope": "M3 20h18M5 17v-4M9 17V8M13 17V4M17 17v-6M20 17v-3",
+    "zone": "M3 6h7l2 2h9v11H3z", "color": "M12 3a9 9 0 1 0 0 18c2 0 2-2 1-3s0-3 2-3h3c2 0 3-1 3-3 0-5-4-9-9-9zM7.5 11h.01M11 7.5h.01M15.5 8.5h.01",
+    "save": "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6", "cable": "M8 3v5M16 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3", "try": "M7 2h10v20H7zM10 5h4M9.5 9h5v5h-5zM10 18h4"}
+FEATURES = [
+    ("name", "Easy-to-read channel names", "The channel name gets the most room on every screen, with the frequency in smaller type below. Callsign and town names are split so both can be read."),
+    ("dual", "Dual watch", "Two channels on the home screen, and the radio listens to both. It stays on a side after a call so you can answer."),
+    ("call", "Full-screen calls", "Any call fills the screen with the channel, its tone, a timer and a signal meter."),
+    ("talk", "Transmit", "High, mid and low power from your radio's own factory settings, with analog tones and digital codes. It stops after three minutes."),
+    ("lock", "Listen-only lock", "Lock any channel or a whole zone so the talk key does nothing there. NOAA weather and aircraft channels are always locked."),
+    ("missed", "Missed calls", "Lists the channels that were active while nobody pressed a key, how many calls and how long ago. Press Back on the home screen to see it."),
+    ("scan", "Scan", "Runs through the zone you're in, stops on a call, and skips channels you left out."),
+    ("scope", "Band scope", "Shows signals 400 kHz either side of your channel and names the strongest one if it's in your zone."),
+    ("zone", "Ten zones, 1,000 channels", "Uses the channels already in your radio. There's nothing to convert."),
+    ("color", "Ten color schemes", "From dark Abyss to Daylight, with a red one for use at night."),
+    ("save", "Remembers where you were", "Your channels, zone, colors and locks come back when you switch on."),
+    ("cable", "Codeplug editor", "Read and write channels in your browser. It opens Baofeng CPS and CHIRP files."),
+    ("try", "Emulator", "Try every screen here before you install, with your own channels if you like.")]
+SCREENS = [("startup", "Startup", "Shows the version as the radio starts"), ("home", "Home", "Both sides at once, with the active one lit"), ("receiving", "Receiving", "Who's calling, how long and how strong"), ("transmitting", "Transmitting", "Turns orange while you talk"),
+           ("listen", "Listen only", "What the talk key does on a locked channel"), ("menu", "Menu", "Eight items, four to a page"), ("channels", "Channels", "Pick a channel, or lock it"), ("zones", "Zones", "Shows how many channels each holds"), ("missed", "Missed calls", "Which channels, how many and how long ago"), ("colors", "Colors", "Each scheme shows as you move"), ("about", "About", "The version you're running"), ("scope", "Band scope", "Sample signals around 2M CALLING")]
+COLORS = "Abyss,Blood Tide,Kelp,Treasure,Deep Violet,Ice,Sandbar,Ink,Night Watch,Daylight".split(",")
+fig = lambda f, n, t="": '<figure><img src="static/img/%s.png" width="480" height="384" loading="lazy" alt="%s">%s</figure>' % (f, html.escape(n + (" screen" if t else " color scheme")), "<figcaption>%s%s</figcaption>" % (n, "<span>%s</span>" % t if t else ""))
+kraken = read("pages/kraken.svg")
+home = read("pages/home.html")
+for mark, text in {
+    "KRAKEN": kraken.replace("<svg ", '<svg aria-hidden="true" '), "VERSION": top["version"], "REPO": config["repo"],
+    "FEATURES": "".join('<div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="%s"/></svg><h3>%s</h3><p>%s</p></div>' % (I[i], t, d) for i, t, d in FEATURES),
+    "SCREENS": "".join(fig(*s) for s in SCREENS), "COLORS": "".join(fig("color-" + c.lower().replace(" ", "-"), c) for c in COLORS),
+    "RADIOS": "".join("<h3>%s</h3><p>Version %s, %s. %s.</p>" % tuple(html.escape(m[k]) for k in ("name", "version", "when", "status")) for m in models),
+    "RELEASE": "".join('<div class="release"><div><strong>Kraken %s</strong><dl><dt>Released</dt><dd>%s</dd><dt>Radio</dt><dd>%s</dd><dt>Size</dt><dd>%s bytes</dd><dt>SHA-256</dt><dd><code>%s</code></dd></dl></div><div class="row"><a class="btn go" href="flash/index.html">Install it</a><a class="btn" href="%s" download>Download .bin</a></div></div>'
+                       % (m["version"], m["when"], html.escape(m["name"]), format(m["size"], ","), m["sha"], m["bin"]) for m in models)}.items():
+    assert "<!--%s-->" % mark in home, mark
+    home = home.replace("<!--%s-->" % mark, text)
+
+PAGES = [("", "Home", "Kraken firmware", "New firmware for the Baofeng UV-17 Pro GPS: features, screens, the latest release and a browser installer.", ["home"], home),
+         ("flash", "Flasher", "Kraken flasher", "Install or update Kraken on a Baofeng radio from Chrome or Edge.", ["cable", "codeplug", "firmware", "session", "flash"], read("pages/flash.html")),
+         ("codeplug", "Codeplug editor", "Kraken codeplug editor", "Read, edit and write a Baofeng radio's channels in your browser.", ["cable", "codeplug", "session", "editor"], read("pages/codeplug.html")),
+         ("emulator", "Emulator", "Kraken emulator", "Try Kraken's screens and keys in your browser.", ["codeplug", "screen", "emulator"], read("pages/emulator.html"))]
+stamp = hashlib.sha256("".join(m["sha"] for m in models).encode() + "".join(read(p) for p in sorted(glob.glob("static/*.*") + ["cable.js", "codeplug.js"])).encode()).hexdigest()[:8]
+os.makedirs("../docs", exist_ok=True)
+for path, _, title, about, scripts, body in PAGES:
+    up = "../" if path else ""
+    nav = "".join('<a href="%s%sindex.html"%s>%s</a>' % (up, p + "/" if p else "", ' aria-current="page"' if p == path else "", n) for p, n, *_ in PAGES)
+    page = """<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>%s</title>
+<meta name="description" content="%s">
+<meta property="og:title" content="%s"><meta property="og:description" content="%s">
+<link rel="icon" href="%sstatic/img/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="%sstatic/site.css?v=%s">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="head"><header><a class="brand" href="%sindex.html">%sKraken</a><button id="navb" aria-expanded="false" aria-controls="nav">Menu</button><nav id="nav" aria-label="Main">%s</nav><a class="rel" href="%sindex.html#release">Latest release<b id="rel">v%s, %s</b></a></header></div>
+<main id="main"%s>
+%s</main>
+<div class="foot"><footer><p>Backups and channels never leave your computer. After an install, the flasher adds one to a counter with the radio model and Kraken version, and nothing else.</p><p>By W5ADH. Transmit only where your license allows. Not made or approved by Baofeng. Lettering: Barlow Semi Condensed, SIL Open Font License.</p></footer></div>
+%s
+</body>
+</html>
+""" % (title, about, title, about, up, up, stamp, up, kraken.replace("<svg ", '<svg aria-hidden="true" '), nav, up, top["version"], datetime.date.fromisoformat(top["date"]).strftime("%b %-d, %Y"),
+       "" if path else ' class="home"', body, "\n".join('<script src="%sstatic/%s.js?v=%s"></script>' % (up, s, stamp) for s in ["radios", "common"] + scripts))
+    os.makedirs("../docs/" + path, exist_ok=True)
+    open("../docs/%sindex.html" % (path + "/" if path else ""), "w", encoding="utf-8").write(page)
+
+shutil.copytree("static", "../docs/static", dirs_exist_ok=True)
+for f in ("cable.js", "codeplug.js"):
+    shutil.copy(f, "../docs/static/" + f)
+os.makedirs("../docs/firmware", exist_ok=True)
+for m in models:
+    open("../docs/" + m["bin"], "wb").write(m.pop("raw"))
+js = lambda name, text: open("../docs/static/%s.js" % name, "w").write(text + "\n")
+js("radios", "const KRAKEN = " + json.dumps({**config, "models": models}, indent=1) + ";")
+js("firmware", "KRAKEN.files = " + json.dumps(files) + ";")
+js("screen", "KRAKEN.sample = %s;\nKRAKEN.screen = \"%s\";" % (json.dumps(json.loads(read("sample.json"))), b64("../build/kraken.wasm")))
+open("../docs/.nojekyll", "w").close()
+print("docs/: %d files, radios: %s" % (sum(len(f) for _, _, f in os.walk("../docs")), ", ".join(m["name"] + " " + m["version"] for m in models)))

@@ -1,0 +1,38 @@
+#!/usr/bin/env python3
+"""Pictures of Kraken's screens, drawn by the firmware's own screen code: static/img/*.png. Needs Playwright and Chrome."""
+import base64, json, os
+from playwright.sync_api import sync_playwright
+
+os.chdir(os.path.dirname(os.path.abspath(__file__)))
+wasm = base64.b64encode(open("../build/kraken.wasm", "rb").read()).decode()
+sample = json.load(open("sample.json"))
+JS = """async ([w, sample, theme, steps]) => {
+  const {instance:{exports:x}} = await WebAssembly.instantiate(Uint8Array.from(atob(w), c => c.charCodeAt(0)), {});
+  const text = s => { const m = new Uint8Array(x.memory.buffer, x.text_in(), 16); m.fill(0); [...s].forEach((c, i) => m[i] = c.charCodeAt(0)); };
+  sample.forEach(([z, l], i) => { text(z); x.add_zone(i); l.forEach(([n, rx, tx, t, f]) => { text(n); x.add_chan(i, rx, tx, t, f || 0); }); });
+  for (let i = sample.length; i < 10; i++) { text('ZONE ' + (i + 1)); x.add_zone(i); }
+  x.start(1, 0);
+  const key = {menu: 2, up: 0, down: 1, back: 3, ab: 4, talk: 5};
+  if (steps[0] !== 'start') {
+    x.press(3);
+    if (theme) { for (const k of [2, 1, 1, 1, 1, 1, 1, 2]) x.press(k); for (let i = 0; i < theme; i++) x.press(1); x.press(2); x.press(3); }
+    for (const s of steps) { if (typeof s === 'number') x.seconds(s); else if (s === 'gone') { x.tick(9e6); x.miss(0, 0, 7e5, 3); x.miss(1, 1, 5e5, 1); x.miss(0, 1, 1.3e5, 2); } else if (s.startsWith('rx')) x.receive(1, +s.slice(2)); else x.press(key[s]); }
+  }
+  const c = document.createElement('canvas'); c.width = 480; c.height = 384;
+  const d = document.createElement('canvas'); d.width = 160; d.height = 128;
+  d.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(x.memory.buffer, x.draw(), 160 * 128 * 4), 160, 128), 0, 0);
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(d, 0, 0, 480, 384);
+  return c.toDataURL().split(',')[1];
+}"""
+D = "down"
+SHOTS = {"startup": (0, ["start"]), "home": (0, []), "receiving": (0, ["rx8", 12]), "transmitting": (0, ["talk", 4]), "listen": (0, ["up", "up", "talk"]),
+         "menu": (0, ["menu"]), "channels": (0, ["menu", "menu"]), "zones": (0, ["menu", D, "menu"]), "missed": (0, ["gone", "back"]), "missed-home": (0, ["gone"]), "colors": (0, ["menu", D, D, D, D, D, D, "menu"]), "about": (0, ["menu", D, D, D, D, D, D, D, "menu"]),
+         "scope": (0, ["ab", "menu", D, D, D, "menu"])}
+NAMES = ["abyss", "blood-tide", "kelp", "treasure", "deep-violet", "ice", "sandbar", "ink", "night-watch", "daylight"]
+SHOTS.update({"color-" + n: (i, [[], ["rx7", 9], ["menu"]][i % 3]) for i, n in enumerate(NAMES)})
+with sync_playwright() as pw:
+    b = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
+    p = b.new_page()
+    for name, (theme, steps) in SHOTS.items():
+        open("static/img/%s.png" % name, "wb").write(base64.b64decode(p.evaluate(JS, [wasm, sample, theme, steps])))
+print(len(SHOTS), "screens")

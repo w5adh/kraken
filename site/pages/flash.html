@@ -1,0 +1,33 @@
+<section class="top"><h1>Flasher</h1><p class="lead">Install or update Kraken over the programming cable. <span id="what"></span></p>
+<label class="f pickr" for="model">Your radio<select id="model"></select></label><p class="count" id="count" hidden></p></section>
+<p class="warn" id="nope" hidden>This page needs Chrome or Edge on a Windows, Mac or Linux computer. From here you can still use the <a href="../emulator/index.html">emulator</a> and edit channel files, but not reach a radio.</p>
+<section class="warn"><h2 id="risk"></h2>
+<p>It has only run in a simulator. It may not start, and transmit power, audio and signal quality have not been measured. Not built yet: GPS, clock, battery level, FM broadcast, and typing in a frequency.</p>
+<label class="tick" for="a1"><input type="checkbox" id="a1" class="agree"><span>I'm installing this at my own risk. It could leave the radio not working.</span></label>
+<label class="tick" for="a2"><input type="checkbox" id="a2" class="agree"><span>Step 3 overwrites the start of Baofeng's firmware. I may never get the original back.</span></label>
+<label class="tick" for="a3"><input type="checkbox" id="a3" class="agree"><span>Kraken transmits on the frequencies saved in my channels, as the original did. I'll only transmit where my license allows.</span></label>
+<label class="tick" for="a4"><input type="checkbox" id="a4" class="agree"><span>The battery is full, and I won't unplug the cable during a step.</span></label></section>
+
+<section class="step" id="s1" inert><div><h2>1. Connect the radio</h2><p>Push the programming cable in firmly, switch the radio on, and connect. Pick the USB serial port, often named CH340.</p></div>
+<div><div class="row"><button id="bCon">Connect and check</button><button class="quiet" id="bStuck">The screen stays dark</button></div><p class="say" id="m1" role="status"></p></div></section>
+
+<section class="step" id="s2" inert><div><h2>2. Save its channels</h2><p>Copies the channels, settings and factory calibration to a file. Takes under a minute and changes nothing.</p></div>
+<div><button id="bSet">Save channels</button><progress id="p2" max="1" value="0" hidden></progress><p class="say" id="m2" role="status"></p></div></section>
+
+<section class="step" id="s3" inert><div><h2>3. Back up everything</h2><p>Loads a small backup tool, then copies the whole radio. <b>From here until step 4 finishes, the radio won't work and its screen stays dark.</b> The copy takes 5 to 10 minutes.</p></div>
+<div><ol><li>Press the button.</li><li>When the page asks, switch the radio off, then on. <span id="power"></span></li><li>Keep the file it saves, then choose it here to prove it's safe.</li></ol>
+<div class="row"><button class="danger" id="bBak">Load the backup tool and copy</button><button class="quiet stop" id="bStop" hidden>Stop waiting</button><label class="file" for="fBak" id="lBak" hidden>Choose the saved backup<input type="file" id="fBak" accept=".zip"></label></div>
+<progress id="p3" max="1" value="0" hidden></progress><p class="say" id="m3" role="status"></p></div></section>
+
+<section class="step" id="s4" inert><div><h2>4. Install Kraken</h2><p>Takes about 15 seconds. The radio restarts by itself, and this page asks Kraken how it's doing.</p></div>
+<div><div class="row"><button class="danger" id="bIns">Install Kraken</button><button class="quiet stop" id="bStop4" hidden>Stop waiting</button></div><progress id="p4" max="1" value="0" hidden></progress><p class="say" id="m4" role="status"></p></div></section>
+
+<section class="step"><div><h2>5. First tests</h2><p>Listen before you talk. Make the first transmissions short, on low power, into a dummy load if you have one.</p></div>
+<div><ol><li>Hear a NOAA weather channel, then a busy repeater on each band.</li><li>Try every key. Numbers also work: 2 up, 8 down, 5 Menu, star Back, 0 A/B.</li><li>Press PTT on a NOAA channel. It should say "Not transmitting".</li><li>Transmit for two seconds to a second radio. Check that it stops when you let go.</li></ol>
+<p>If it gets hot, smells or keeps transmitting, take the battery off.</p></div></section>
+
+<details><summary>It stopped part way, or the screen is dark</summary><p>The radio's own loader is separate, and installing doesn't touch it. Leave the cable in, press "The screen stays dark" in step 1, and switch the radio off and on when asked. Then run the install step again.</p></details>
+<details><summary>Put the original firmware back</summary><p>Baofeng doesn't publish the firmware for every version, so the original has to be rebuilt from your own backup into a .bin file. Only load a .bin made from <b>this radio's</b> backup. Never load a .kdhx update made for another version: it can stop the radio from starting.</p>
+<label class="tick" for="aBack"><input type="checkbox" id="aBack"><span>This .bin was rebuilt from this radio's own backup.</span></label>
+<div class="row"><label class="file" for="fBack">Choose the .bin<input type="file" id="fBack" accept=".bin"></label><button class="danger" id="bBack" disabled>Load it</button></div><progress id="p6" max="1" value="0" hidden></progress><p class="say" id="m6" role="status"></p></details>
+<details><summary>Technical log</summary><pre id="log"></pre><button class="quiet" id="bLog">Copy the log</button></details>
