@@ -5,4 +5,7 @@ compatibility_date = "2026-01-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "kraken-installs"
-database_id = "PUT-YOUR-DATABASE-ID-HERE"
+database_id = "ee05c560-adf9-4430-a8a2-c6bd30cc7994"
+
+[observability]
+enabled = false   # no request logs, so nothing about who installed is kept
