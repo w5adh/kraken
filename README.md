@@ -10,7 +10,7 @@ New firmware for the Baofeng UV-17 Pro GPS and UV-K5 Plus, with a browser instal
 
 Satellite tracking has only been checked in a simulator.
 
-FM radio plays on the UV-K5 Plus; on the owner's UV-17 Pro GPS it has not yet: in 0.13.1 the FM chip there took its settings but did not start. 0.13.2 talks to it more slowly, repeats what it misses and tries its other clocks. My group has only been checked in a simulator.
+FM radio plays on the UV-K5 Plus; on the UV-17 Pro GPS it needed 0.13.3: the pin that picks the sound also feeds the FM chip, so the chip has to be given its settings after that pin goes low, as Baofeng's firmware does. My group has only been checked in a simulator.
 
 Built: satellites, Storm Watch, Near me, a screen timer, receive, dual watch, missed calls, scan, band scope, transmit, GPS, a clock, zones, saved settings, listen-only locks, programming over the cable, FM broadcast, typing in a frequency, editing channels, My group.
 

@@ -198,9 +198,9 @@ static void battery(uint32_t now)
 /* One line of facts for the PC, so a dark screen is not a dead end. */
 const char *link_facts(void)
 {
-    static char s[360];
+    static char s[256];
     static const uint8_t regs[] = { 0x00, 0x30, 0x38, 0x39, 0x67, 0x0C };
-    char *p = add(s, "KRAKEN 0.13.2 board M");
+    char *p = add(s, "KRAKEN 0.13.3 board M");
     p = add_n(p, board == BOARD_M4 ? 4 : 0, 10);
     p = add(p, " mhz ");
     p = add_n(p, board_mhz(), 10);
@@ -241,12 +241,7 @@ const char *link_facts(void)
     *p++ = ' ';
     p = add_n(p, fm_facts[1], 16);
     *p++ = ' ';
-    p = add_n(p, fm_facts[2], 16);
-    *p++ = ' ';
     p = add_n(p, fm_deaf, 10);
-    p = add(p, " clock ");
-    p = add_n(p, fm_clock, 10);
-    for (int i = 0; i < FM_TRIES; i++) { *p++ = ' '; p = add_n(p, fm_tried[i], 16); }
 #endif
     p = add(p, " wx ");
     p = add_n(p, ui.wx_meter ? ui.wx_chan + 1u : 0, 10);

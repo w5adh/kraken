@@ -9,7 +9,7 @@ const KRAKEN = {
    "short": "UV-17 Pro GPS",
    "protocol": "kdh",
    "answers": "^UV-?17 ?PRO",
-   "version": "0.13.2",
+   "version": "0.13.3",
    "date": "2027-01-01",
    "limit": 122880,
    "greeting": "PROGRAMCOLORPROU",
@@ -29,9 +29,9 @@ const KRAKEN = {
    ],
    "gps": true,
    "when": "January 1, 2027",
-   "sha": "f13431d9b5cc7d15938a6cd9fca33d6aeee1d69661535c9a15e8465dc4beed73",
-   "size": 118476,
-   "bin": "firmware/kraken-uv17progps-0.13.2.bin"
+   "sha": "5c06cfb167b39aba02f1615127bbd501579a59f10f404980ad2def261799fa69",
+   "size": 117988,
+   "bin": "firmware/kraken-uv17progps-0.13.3.bin"
   },
   {
    "id": "k5plus",

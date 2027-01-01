@@ -31,7 +31,7 @@ Marks: **R** = read directly in the 1.11 code. **I** = inferred.
 | Receive path VHF / UHF | PC13 / PC6 (high = selected) | R |
 | Transmit path VHF / UHF | PC2 / PC3 (high = selected; Kraken holds both low) | R |
 | Speaker amplifier | PC14 (high = on) | R |
-| Audio source | PA12 (high = radio chip, low = FM chip) | R |
+| Audio source, and the FM chip's power | PA12 (high = radio chip, and the FM chip is off; low = FM chip, which then needs about half a second before it listens) | R, and the owner's radio |
 | Backlight / power hold / power switch | PA4 high = on / PC15 high = stay on / PC0 high = switched off | R |
 | Keypad columns | PB2-PB5 | R |
 | Keypad rows | PB8-PB11, shared with the screen | R |

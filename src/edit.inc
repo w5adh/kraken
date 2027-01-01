@@ -331,12 +331,7 @@ static void draw_fm(const ui_t *u)
     char s[24], *p = num(s, u->fm_at / 10u, 1);
     *p++ = '.';
     num(p, u->fm_at % 10u, 1);
-#ifdef K5PLUS
-#define FM_STATE(u) 0
-#else
-#define FM_STATE(u) ((u)->fm_trying ? "Setting up" : (u)->fm_dead ? "Not running" : 0)
-#endif
-    header("FM radio", FM_STATE(u) ? FM_STATE(u) : u->fm_save ? "Save as 1 to 9" : u->fm_seek ? "Seeking" : u->fm_station ? "Station" : 0);
+    header("FM radio", u->fm_save ? "Save as 1 to 9" : u->fm_seek ? "Seeking" : u->fm_station ? "Station" : 0);
     gfx_rrect(LEFT, 17, WIDE, 38, 8, T->acc);
     gfx_textc(&font_name, MID, 23, T->bg, s);
     /* the dial slides under the needle: five pixels to a tenth */

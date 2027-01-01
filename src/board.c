@@ -141,15 +141,18 @@ void board_path_tx(int path)
 void board_torch(int on) { if (on) hi(PIN(F, 4)); else lo(PIN(F, 4)); }
 void board_lamp(int on) { if (on) hi(P->lamp); else lo(P->lamp); }
 
-static uint8_t fm_loud, rf_loud;
+static uint8_t fm_loud, fm_power, fm_lost, rf_loud;     /* audio_sel low: the sound comes from the broadcast chip, and that chip has power */
 void board_audio(int on)
 {
     rf_loud = (uint8_t)on;
-    if (on || !fm_loud) hi(P->audio_sel);
+    if (on && fm_power) fm_lost = 1;
+    if (on || !fm_power) hi(P->audio_sel);
     else lo(P->audio_sel);
     if (on || fm_loud) hi(SPEAKER);
     else lo(SPEAKER);
 }
+int board_fm_lost(void) { int was = fm_lost; fm_lost = 0; return was; }
+void board_fm_power(int on) { fm_power = (uint8_t)on; board_audio(rf_loud); }
 void board_fm_sound(int on) { fm_loud = (uint8_t)on; board_audio(rf_loud); }
 
 #define FM_CK PIN(C, 8)
@@ -203,7 +206,7 @@ void board_power_cut(void)
 {
     board_lamp(0);
     hi(P->gps);
-    fm_loud = 0;
+    fm_loud = fm_power = 0;
     board_audio(0);
     board_path(PATH_NONE);
     board_backlight(0);

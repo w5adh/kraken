@@ -100,20 +100,16 @@ if __name__ == "__main__":
         for _ in range(9): d.at("tuned T %d" % A).wait(130)                  # dual watch is on: every change of channel would be a pop in the sound
         d.key(UP).wait(500).at("hear T 890").key(GREEN).wait(1500).at("hear T 1017").type("01").wait(300).shot("set")
         d.key(GREEN).wait(1500).at("hear T 1045").type("1").wait(500).at("hear T 1017")
-        d.at("sig %d 170 0 T %d" % (A, d.t + 2500)).wait(1500).at("hear T %d" % A).shot("call").wait(2500).at("hear T 1017")
-        d.at("ptt T %d" % (d.t + 1000)).wait(700).at("send T 14611500 885 %x" % LO).wait(900).at("hear T 1017").wait(5500).key(BLUE).wait(400).at("hear T 0").wait(200)
+        d.at("sig %d 170 0 T %d" % (A, d.t + 2500)).wait(1500).at("hear T %d" % A).shot("call").wait(3200).at("hear T 1017")
+        d.at("ptt T %d" % (d.t + 1000)).wait(700).at("send T 14611500 885 %x" % LO).wait(1700).at("hear T 1017").wait(5500).key(BLUE).wait(400).at("hear T 0").wait(200)
         d.run("fm", save="ex_%s_fm.bin" % radio)
         if not ONLY or "fm" in ONLY:
             Day(radio).s.append("fm 1017")
             e = Day(radio); e.s.append("fm 1017"); e.menu(8).wait(700).at("hear T 1017").shot("kept").run("fm2", mem="ex_%s_fm.bin" % radio)
-        # a chip that doesn't start from Baofeng's clock finds its own; one that misses bytes is told again; one that runs from none says so
+        # one that misses a byte now and then is told again
         if radio != "k5":
-            for clock, skips in (0, 0), (7, 0), (6, 11), (4, 0):
-                d = Day(radio)
-                d.s += ["fm 889", "fm 1017", "fmclock %d" % clock, "fmskips %d" % skips]
-                d.type("88.9").key(GREEN).wait(2000).shot("try%d" % clock).wait(9000).at("hear T %d" % (0 if clock == 4 else 889)).shot("clock%d" % clock)
-                if clock != 4: d.type("101.7"[:0]).key(UP).wait(900).at("hear T 890").key(GREEN).wait(2500).at("hear T 1017")
-                d.key(BLUE).wait(500).at("hear T 0").run("fmclock%d" % clock)
+            d = Day(radio); d.s += ["fm 889", "fm 1017", "fmskips 11"]
+            d.type("88.9").key(GREEN).wait(1500).at("hear T 889").key(UP).wait(900).at("hear T 890").key(BLUE).wait(500).at("hear T 0").run("fmskips")
         # the group: a callsign, where you are sent by hand, after talking, and heard from another radio
         d = Day(radio, 9000 if radio != "k5" else 3500).menu(9).key(DOWN, DOWN, DOWN, GREEN)
         call = {"k5": ("9", "5555", "2", "3", "44"), "m0": ("55", "22", "5555", "99", "999", "9999"), "m4": ("66", "5555", "2")}[radio]

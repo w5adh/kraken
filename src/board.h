@@ -14,6 +14,8 @@ void board_path_tx(int path);            /* the transmit path; turns both receiv
 void board_lamp(int on);
 int board_battery(void);                 /* a new reading in millivolts, or 0 when there is none yet; never waits for one */
 void board_torch(int on);                /* the flashlight */                 /* the red transmit lamp */
+int board_fm_lost(void);                  /* the radio chip's sound has been on since: the broadcast chip lost its power */
+void board_fm_power(int on);              /* UV-17 Pro GPS only */
 void board_fm_sound(int on);             /* the speaker on the broadcast chip, whenever the radio chip has nothing to say */
 void board_fm_wire(int ck, int d);       /* its two wires; d = 2 lets go of the data wire */
 int board_fm_read(void);
