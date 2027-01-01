@@ -108,12 +108,39 @@ static void gps(uint32_t now)
     }
 }
 
+/* A lithium battery's charge from its voltage: two cells, lightly loaded. */
+static int percent(int mv)
+{
+    static const uint16_t at[][2] = { { 6300, 0 }, { 6900, 5 }, { 7360, 10 }, { 7480, 20 }, { 7540, 30 }, { 7580, 40 }, { 7640, 50 }, { 7740, 60 },
+        { 7840, 70 }, { 7960, 80 }, { 8120, 90 }, { 8350, 100 } };
+    if (mv <= at[0][0]) return 0;
+    for (unsigned i = 1; i < sizeof at / sizeof *at; i++)
+        if (mv < at[i][0]) return at[i - 1][1] + (mv - at[i - 1][0]) * (at[i][1] - at[i - 1][1]) / (at[i][0] - at[i - 1][0]);
+    return 100;
+}
+
+static void battery(uint32_t now)
+{
+    static int32_t sum;                                   /* the average, times 16 */
+    static uint32_t last, shown;
+    if (ui.screen == SC_TX) { last = now + 2000; return; }                       /* it sags while transmitting, and needs a moment after */
+    if ((int32_t)(now - last) < 100) return;
+    int mv = board_battery();
+    if (!mv) return;
+    last = now;
+    if (!sum) sum = mv * 16;
+    else sum += (mv * 16 - sum) / 16;
+    ui.volts = (uint16_t)(sum / 16);
+    int p = percent(ui.volts), d = p > ui.battery ? p - ui.battery : ui.battery - p;
+    if (ui.battery > 100 || (d > 1 && now - shown > 3000) || (d && now - shown > 30000)) { ui.battery = (uint8_t)p; shown = now; }
+}
+
 /* One line of facts for the PC, so a dark screen is not a dead end. */
 const char *link_facts(void)
 {
-    static char s[170];
+    static char s[190];
     static const uint8_t regs[] = { 0x00, 0x30, 0x38, 0x39, 0x67, 0x0C };
-    char *p = add(s, "KRAKEN 0.8 board M");
+    char *p = add(s, "KRAKEN 0.9 board M");
     p = add_n(p, board == BOARD_M4 ? 4 : 0, 10);
     p = add(p, " mhz ");
     p = add_n(p, board_mhz(), 10);
@@ -131,6 +158,8 @@ const char *link_facts(void)
     p = add_n(p, gps_good, 10);
     *p++ = ' ';
     p = add_n(p, ui.gps_fix, 10);
+    p = add(p, " mv ");
+    p = add_n(p, ui.volts, 10);
     add(p, "\r\n");
     return s;
 }
@@ -182,6 +211,7 @@ void kraken_main(void)
         static uint8_t torch;
         if (torch != ui.torch) { torch = ui.torch; board_torch(torch); }
         gps(now);
+        battery(now);
         if (found) radio_poll(&ui, now);
         if (ui.screen == SC_TX || ui.screen == SC_RX) changed = now;
         else if (now - changed > 5000) { changed = now; store_keep(&ui); }

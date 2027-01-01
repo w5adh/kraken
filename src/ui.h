@@ -28,6 +28,8 @@ enum { KEY_UP, KEY_DOWN, KEY_OK, KEY_BACK, KEY_AB, KEY_PTT_ON, KEY_PTT_OFF, KEY_
        KEY_QUICK, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6 };            /* 2 and 5 are Up and OK outside the quick menu */
 
 #define MISSED 12
+#define SCOPE_N 48                                        /* bars in the band scope, 25 kHz apart: 1.2 MHz */
+#define SCOPE_HALF (SCOPE_N * 1250)                       /* from the middle to an edge, in 10 Hz */
 typedef struct { uint8_t zone, chan, count; uint32_t first, last; } missed_t;  /* times in ms since start */
 
 typedef struct {
@@ -47,6 +49,7 @@ typedef struct {
     uint8_t refused;                                      /* why PTT did nothing: a REF_ value */
     uint8_t pc;                                           /* the PC is reading or writing channels */
     uint8_t meter;                                        /* lit suckers, 0 to 10 */
+    uint16_t volts;                                       /* of the battery, in millivolts; 0 = not known */
     uint8_t battery;                                      /* 0 to 100, 255 = not known */
     uint8_t second, hour, minute;                                 /* hour 255 = not known */
     uint16_t seconds;                                     /* of this call */
@@ -64,7 +67,10 @@ typedef struct {
     missed_t wait;                                        /* a call that just ended; a key press within ten seconds clears it */
     uint32_t now, touched;                                /* ms; touched = the last key press */
     uint32_t scope_mid;                                   /* 10 Hz units */
-    uint8_t scope[32];                                    /* 0 to 54 */
+    uint8_t scope[SCOPE_N];                                    /* 0 to 54 */
+    uint8_t scope_hit;                                    /* the bar that is a real signal, 255 = none */
+    uint8_t scope_zone, scope_chan;                       /* the saved channel it belongs to; zone 255 = none, 254 = still looking */
+    uint32_t scope_seen;                                  /* ms: when that signal was last there */
 } ui_t;
 
 /* The channel store: a demo list now, the radio's own memory later. */
@@ -83,6 +89,7 @@ int dcs_code(unsigned index);
 int ui_in_band(uint32_t f);
 int ui_can_transmit(const chan_t *c);
 void ui_channel(const ui_t *u, int side, chan_t *c);      /* the channel on a side, with the quick menu's changes */
+void ui_scope_done(ui_t *u);                              /* every bar has been measured again */
 int ui_skipped(const ui_t *u, int zone, int chan);
 void ui_init(ui_t *u);
 void ui_key(ui_t *u, int key);

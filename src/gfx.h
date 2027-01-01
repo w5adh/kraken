@@ -5,7 +5,7 @@
 
 #define LCD_W 160
 #define LCD_H 128
-#define SEEN_W 152               /* the frame of the radio hides the columns from here on; Baofeng's screens stop here too */
+#define SEEN_W 148               /* the columns from here on are at or under the edge of the glass, measured from a photo */
 #define STRIP_H 16
 
 typedef struct {

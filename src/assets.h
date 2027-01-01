@@ -2,7 +2,7 @@
 #ifndef KRAKEN_ASSETS_H
 #define KRAKEN_ASSETS_H
 #include "gfx.h"
-#define KRAKEN_VERSION "Version 0.8"
+#define KRAKEN_VERSION "Version 0.9"
 #define KRAKEN_W 128
 #define KRAKEN_H 74
 #define WORD_W 104

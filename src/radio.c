@@ -53,9 +53,9 @@ static int bars(int s)                   /* a rough S reading; not yet checked a
 static void scope(ui_t *u, uint32_t now)
 {
     static uint8_t waiting;
-    if (r.tuned) { quiet(u, now); if (r.open) rf_sound(&r.c, 0); r.open = 0; r.tuned = 0; r.scope_at = 0; waiting = 0; }
+    if (r.tuned) { quiet(u, now); if (r.open) rf_sound(&r.c, 0); r.open = 0; r.tuned = 0; r.scope_at = 0; waiting = 0; for (int i = 0; i < SCOPE_N; i++) u->scope[i] = 0; }
     if (!waiting) {
-        rf_tune_raw(u->scope_mid - 40000u + r.scope_at * 2500u);
+        rf_tune_raw(u->scope_mid - SCOPE_HALF + r.scope_at * 2500u);
         r.t_tune = now;
         waiting = 1;
         return;
@@ -63,7 +63,8 @@ static void scope(ui_t *u, uint32_t now)
     if (now - r.t_tune < 10) return;
     int v = (rf_strength() - 90) * 54 / 160;
     u->scope[r.scope_at] = (uint8_t)(v < 0 ? 0 : v > 54 ? 54 : v);
-    r.scope_at = (r.scope_at + 1) & 31;
+    r.scope_at = (r.scope_at + 1) % SCOPE_N;
+    if (!r.scope_at) ui_scope_done(u);
     waiting = 0;
 }
 

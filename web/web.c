@@ -34,20 +34,22 @@ void EXPORT(add_chan)(int z, uint32_t rx, uint32_t tx, int tone, int flags)
 }
 void EXPORT(start)(int zb, int cb)
 {
-    static const uint8_t band[32] = { 5, 6, 4, 8, 6, 9, 7, 5, 7, 15, 38, 52, 35, 14, 6, 8, 5, 7, 6, 9, 20, 30, 18, 7, 5, 7, 5, 8, 6, 5, 7, 4 };
+    static const uint8_t band[SCOPE_N] = { 5, 7, 6, 8, 5, 22, 34, 19, 6, 8, 5, 7, 9, 6, 5, 8, 20, 30, 18, 7, 5, 7, 15, 38, 52, 35, 14, 6, 8, 5, 7, 6, 9, 7, 5, 7, 5, 8, 26, 41, 24, 7, 6, 5, 8, 6, 7, 5 };
     ui_init(&u);
     /* the same start as src/main.c: the first zone with channels, and no reading the radio can't take yet */
-    u.battery = u.hour = 255;
+    u.hour = 255;
+    u.battery = 78;                                       /* a sample level */
+    u.volts = 7930;
     for (int i = 0; i < 2; i++)
         while (store_total() && !cnt[u.zone[i]]) u.zone[i]++;
     if (cnt[u.zone[1]] > 1) u.chan[1] = 1;
     if (zb >= 0 && zb < ZN && cb >= 0 && cb < cnt[zb]) { u.zone[1] = (uint8_t)zb; u.chan[1] = (uint8_t)cb; }
     u.no_channels = !store_total();
-    for (int i = 0; i < 32; i++) u.scope[i] = band[i];
+    for (int i = 0; i < SCOPE_N; i++) u.scope[i] = band[i];
 }
 void EXPORT(press)(int k) { ui_key(&u, k); }
 void EXPORT(seconds)(int s) { u.seconds = (uint16_t)s; }
-void EXPORT(tick)(double ms) { ui_tick(&u, (uint32_t)ms); }
+void EXPORT(tick)(double ms) { ui_tick(&u, (uint32_t)ms); if (u.screen == SC_SCOPE) { ui_scope_done(&u); ui_tick(&u, (uint32_t)ms); } }
 void EXPORT(miss)(int z, int c, double ago, int calls)   /* pretend calls that nobody was there for */
 {
     uint32_t now = u.now, touched = u.touched;

@@ -108,7 +108,7 @@ int ui_fit(const char *call, const char *place, int w, const font_t **f, const f
 
 static const theme_t *T;
 
-#define LEFT 3                                            /* cards: 146 wide, 3 clear on each side */
+#define LEFT 2                                            /* cards: 144 wide, 2 clear on each side */
 #define WIDE (SEEN_W - 2 * LEFT)
 #define MID (SEEN_W / 2)
 #define INK (LEFT + 7)                                    /* text in a card */
@@ -138,16 +138,19 @@ static void status_bar(const ui_t *u)
         clock2(s, (unsigned)twelve(u, u->hour), u->minute, 1);
         gfx_text(&font_small, LEFT + 3, 2, T->text, s);
     } else gfx_text(&font_small, LEFT + 3, 2, T->mut, "Kraken");
-    if (u->unseen) {
+    if (u->monitor || u->scanning) gfx_textc(&font_small, MID - 2, 2, T->hot2, u->monitor ? "MONITOR" : "SCAN");
+    else if (u->unseen) {
         put(num(s, u->unseen, 1), " missed");
-        gfx_textc(&font_small, MID, 2, T->hot2, s);
-    } else if (u->gps_fix) gfx_textc(&font_small, MID, 2, T->acc, "GPS");
-    if (u->scanning || u->monitor) gfx_textr(&font_small, u->battery > 100 ? LEFT + WIDE - 3 : 120, 2, T->hot2, u->monitor ? "MONITOR" : "SCAN");
+        gfx_textc(&font_small, MID - 2, 2, T->hot2, s);
+    } else if (u->gps_fix) gfx_textc(&font_small, MID - 2, 2, T->acc, "GPS");
     if (u->battery > 100) return;
-    gfx_frame(127, 4, 15, 9, 3, T->text, T->bg);
-    gfx_rect(142, 7, 2, 3, T->text);
-    int w = (u->battery * 11 + 50) / 100;
-    if (w) gfx_rect(129, 6, w, 5, u->battery > 20 ? T->acc : T->hot);
+    int x = LEFT + WIDE - 19, low = u->battery <= 20;     /* the exact level, then the picture */
+    put(num(s, u->battery, 1), "%");
+    gfx_textr(&font_small, x - 2, 2, low ? T->hot2 : T->text, s);
+    gfx_frame(x, 4, 16, 9, 3, T->text, T->bg);
+    gfx_rect(x + 16, 7, 2, 3, T->text);
+    int w = (u->battery * 12 + 50) / 100;
+    if (w) gfx_rect(x + 2, 6, w, 5, low ? T->hot : T->acc);
 }
 
 static void meter(int y, int lit, uint16_t skin, uint16_t on)
@@ -480,35 +483,26 @@ static void draw_scope(const ui_t *u)
 {
     chan_t c;
     char s[16];
-    int best = 0;
-    for (int i = 1; i < 32; i++) if (u->scope[i] > u->scope[best]) best = i;
-    uint32_t f = u->scope_mid + (uint32_t)(best * 2500) - 40000u;
+    int hit = u->scope_hit, real = hit < SCOPE_N, named = real && u->scope_zone < 254;
     header("Band scope", 0);
-    freq(s, f);
-    gfx_textr(&font_small, LEFT + WIDE - 3, 2, T->text, s);
     gfx_rrect(LEFT, 17, WIDE, 34, 8, T->panel);
-    static uint32_t seen;                                 /* reading 100 names takes a while, so remember */
-    static int found, was;
-    int z = u->zone[u->active];
-    if (f != seen || z != was) {
-        seen = f; was = z; found = -1;
-        for (int i = 0; i < store_count(z) && found < 0; i++) {
-            store_get(z, i, &c);
-            if (c.rx == f) found = i;
-        }
-    }
-    if (found >= 0) store_get(z, found, &c);
-    if (found >= 0) name_line(INK, INK_W, 22, T->text, c.name);
-    else gfx_text(&font_town, INK, 25, T->mut, "No saved name");
-    for (int i = 0; i < 32; i++) {
+    if (named) store_get(u->scope_zone, u->scope_chan, &c);
+    else store_get(u->zone[u->active], u->chan[u->active], &c);
+    if (!named) freq(s, u->scope_mid + (uint32_t)(hit * 2500) - SCOPE_HALF);
+    else freq(s, c.rx);
+    gfx_textr(&font_small, LEFT + WIDE - 3, 2, real ? T->text : T->mut, real ? s : "No signals");
+    if (real && !named) gfx_text(&font_name, INK, 22, T->text, s);       /* nobody you have saved: its frequency instead */
+    else name_line(INK, INK_W, 22, real ? T->text : T->mut, c.name);     /* dim = your channel, in the middle of the scope */
+    for (int i = 0; i < SCOPE_N; i++) {
         int h = u->scope[i];
         if (h < 2) h = 2;
-        gfx_rrect(LEFT + i * 73 / 16, 108 - h, 4, h, 1, i == best ? T->hot : h > 14 ? T->acc : T->arm);
+        gfx_rect(LEFT + i * 3, 108 - h, 2, h, i == hit ? T->hot : h > 14 ? T->acc : T->arm);
     }
     gfx_rect(LEFT, 108, WIDE, 1, T->arm);
-    freq(s, u->scope_mid - 40000u);
+    gfx_rect(LEFT + 71, 109, 4, 3, T->acc);                              /* your channel */
+    freq(s, u->scope_mid - SCOPE_HALF);
     gfx_text(&font_small, LEFT + 3, 111, T->mut, s);
-    freq(s, u->scope_mid + 40000u);
+    freq(s, u->scope_mid + SCOPE_HALF);
     gfx_textr(&font_small, LEFT + WIDE - 3, 111, T->mut, s);
 }
 
@@ -544,7 +538,7 @@ static void draw_gps(const ui_t *u)
     if (!u->gps_fix) {
         int dead = !u->gps_heard || u->now - u->gps_heard > 6000;
         gfx_textc(&font_town, MID, 31, T->text, u->gps_off ? "GPS is off" : dead ? "Starting" : "Searching");
-        gfx_textc(&font_small, MID, 74, T->mut, u->gps_off ? "Press 0 to switch it on" : dead && u->now > 20000 ? "No answer from the GPS" : "Needs a clear view of the sky");
+        gfx_textc(&font_small, MID, 74, T->mut, u->gps_off ? "Press 0 to switch it on" : dead && u->now > 20000 ? "No answer from the GPS" : "Needs a view of the sky");
         if (!u->gps_off) gfx_textc(&font_small, MID, 92, T->mut, "Press 0 to switch it off");
         return;
     }
@@ -565,14 +559,19 @@ static void draw_gps(const ui_t *u)
     }
 }
 
-static void draw_about(void)
+static void draw_about(const ui_t *u)
 {
     header("About", 0);
     gfx_rrect(LEFT, 17, WIDE, 107, 8, T->panel);
     gfx_mask(MID - WORD_W / 2, 27, WORD_W, WORD_H, kraken_word, T->acc);
     gfx_textc(&font_town, MID, 62, T->text, KRAKEN_VERSION);
-    gfx_textc(&font_small, MID, 84, T->mut, "By W5ADH");
-    gfx_textc(&font_small, MID, 100, T->mut, "Experimental");
+    gfx_textc(&font_small, MID, 84, T->mut, "By W5ADH, experimental");
+    if (u->volts) {
+        char s[20], *p = num(put(s, "Battery "), u->volts / 1000, 1);
+        *p++ = '.';
+        put(num(p, u->volts % 1000 / 10, 2), " V");
+        gfx_textc(&font_small, MID, 100, T->mut, s);
+    }
 }
 
 void ui_draw(const ui_t *u)
@@ -586,7 +585,7 @@ void ui_draw(const ui_t *u)
     case SC_SCOPE: draw_scope(u); break;
     case SC_GPS: draw_gps(u); break;
     case SC_QUICK: draw_quick(u); break;
-    case SC_ABOUT: draw_about(); break;
+    case SC_ABOUT: draw_about(u); break;
     default: draw_list(u); break;
     }
 }
@@ -602,6 +601,7 @@ void ui_init(ui_t *u)
     u->heading = -1;
     u->tz = 19;
     u->squelch = 3;
+    u->scope_hit = 255;
 }
 
 /* ---- missed calls ---- */
@@ -638,9 +638,51 @@ void ui_heard(ui_t *u, int zone, int chan, uint32_t from, uint32_t to)
     u->wait.last = to;
 }
 
+/* ---- band scope: which bar is a signal, and whose it is ---- */
+
+#define CLEAR 6                                           /* a signal stands this far above the average, about 9 dB */
+
+static struct { uint8_t turn, at, got; uint32_t off; } look;
+
+void ui_scope_done(ui_t *u)
+{
+    int best = 0, sum = 0, hit = u->scope_hit;
+    for (int i = 0; i < SCOPE_N; i++) { sum += u->scope[i]; if (u->scope[i] > u->scope[best]) best = i; }
+    if (hit < SCOPE_N && u->scope[best] < u->scope[hit] + 3) best = hit;      /* don't hop between two that are nearly equal */
+    if (u->scope[best] < sum / SCOPE_N + CLEAR) {
+        if (hit < SCOPE_N && u->now - u->scope_seen > 2000) u->scope_hit = 255;
+        return;
+    }
+    u->scope_seen = u->now;
+    if (best == hit) return;
+    u->scope_hit = (uint8_t)best;
+    u->scope_zone = 254;
+    look.turn = look.at = look.got = 0;
+    look.off = 1251;
+}
+
+static void scope_look(ui_t *u)                           /* a few names at a time: this zone first, then the others */
+{
+    uint32_t f = u->scope_mid + (uint32_t)u->scope_hit * 2500 - SCOPE_HALF;
+    int here = u->zone[u->active], z = !look.turn ? here : look.turn - 1;
+    for (int k = 0; k < 6; k++, look.at++) {
+        chan_t c;
+        if ((look.turn && z == here) || look.at >= store_count(z)) {
+            if (look.got) { u->scope_zone = (uint8_t)z; return; }
+            look.at = 0;
+            if (++look.turn > store_zones()) u->scope_zone = 255;
+            return;
+        }
+        store_get(z, look.at, &c);
+        uint32_t d = c.rx > f ? c.rx - f : f - c.rx;
+        if (d < look.off) { look.off = d; look.got = 1; u->scope_chan = look.at; }
+    }
+}
+
 void ui_tick(ui_t *u, uint32_t now)
 {
     u->now = now;
+    if (u->screen == SC_SCOPE && u->scope_hit < SCOPE_N && u->scope_zone == 254) scope_look(u);
     if (u->wait.count && now - u->wait.last >= 10000) miss(u);
     if (u->gps_fix && now - u->fixed_at > 10000) u->gps_fix = 0;
     static uint32_t sec;
@@ -749,7 +791,8 @@ void ui_key(ui_t *u, int key)
             case 2: u->scanning ^= 1; u->monitor = 0; u->screen = SC_HOME; break;
             case 3:
                 store_get(u->zone[a], u->chan[a], &c);
-                u->scope_mid = c.rx + 12500;
+                u->scope_mid = c.rx;                      /* in the middle */
+                u->scope_hit = 255;
                 u->screen = SC_SCOPE;
                 break;
             case 4: u->screen = SC_MISSED; u->cursor = u->unseen = 0; break;

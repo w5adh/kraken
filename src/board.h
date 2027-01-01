@@ -12,6 +12,7 @@ void board_init(int board);              /* clocks, and every pin at the level B
 void board_path(int path);               /* which receive path is on; turns both transmit paths off */
 void board_path_tx(int path);            /* the transmit path; turns both receive paths off first */
 void board_lamp(int on);
+int board_battery(void);                 /* a new reading in millivolts, or 0 when there is none yet; never waits for one */
 void board_torch(int on);                /* the flashlight */                 /* the red transmit lamp */
 void board_audio(int on);                /* speaker amplifier, fed from the radio chip */
 void board_backlight(int on);

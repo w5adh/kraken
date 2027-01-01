@@ -67,7 +67,7 @@ static void hi(uint8_t p) { REG(P->base[p >> 4] + P->set) = 1u << (p & 15); }
 static void lo(uint8_t p) { REG(P->base[p >> 4] + P->clr) = 1u << (p & 15); }
 static int in(uint8_t p) { return (int)(REG(P->base[p >> 4] + P->in) >> (p & 15) & 1); }
 
-enum { M_IN, M_UP, M_OUT };
+enum { M_IN, M_UP, M_OUT, M_ANALOG };
 
 static void mode(uint8_t p, int m)
 {
@@ -75,11 +75,11 @@ static void mode(uint8_t p, int m)
     if (m0) {
         uint32_t s = n * 2;
         REG(b + 0x0C) = (REG(b + 0x0C) & ~(3u << s)) | (m == M_UP ? 1u : 0u) << s;
-        REG(b) = (REG(b) & ~(3u << s)) | (m == M_OUT ? 1u : 0u) << s;
+        REG(b) = (REG(b) & ~(3u << s)) | (m == M_OUT ? 1u : m == M_ANALOG ? 3u : 0u) << s;
     } else {
         uint32_t r = b + (n < 8 ? 0 : 4), s = (n & 7) * 4;
         if (m == M_UP) hi(p);
-        REG(r) = (REG(r) & ~(15u << s)) | (m == M_OUT ? 3u : m == M_UP ? 8u : 4u) << s;
+        REG(r) = (REG(r) & ~(15u << s)) | (m == M_OUT ? 3u : m == M_UP ? 8u : m == M_ANALOG ? 0u : 4u) << s;
     }
 }
 
@@ -178,6 +178,57 @@ int board_key(void)
         if (found >= 0) break;                            /* a side key grounds its column in every row */
     }
     return found == 255 ? -1 : found;
+}
+
+/* ---- battery: pin PA1 on the processor's first converter, as in Baofeng's firmware ---- */
+
+#define ADC(r) REG(0x40012400 + (r))
+
+static int soon(uint32_t r, uint32_t bit, uint32_t want)  /* waits a moment for a bit of the converter */
+{
+    for (int i = 0; i < 20000; i++) if ((ADC(r) & bit) == want) return 1;
+    return 0;
+}
+
+static int adc_start(void)
+{
+    mode(PIN(A, 1), M_ANALOG);
+    REG(0x40021018) |= 1u << 9;
+    if (m0) {
+        ADC(0x10) = 2u << 30;                             /* clock: a quarter of the bus */
+        ADC(0x0C) = 0;
+        ADC(0x08) |= 1;
+        ADC(0x14) = 7;                                    /* the longest sampling time */
+        ADC(0x28) = 2;                                    /* channel 1 */
+        return soon(0x00, 1, 1);
+    }
+    REG(0x40021004) = (REG(0x40021004) & ~(3u << 14)) | 2u << 14;    /* clock: a sixth of the bus */
+    ADC(0x08) = 0xE0001;                                  /* on, started by software */
+    ADC(0x10) = 7u << 3;
+    ADC(0x2C) = 0;
+    ADC(0x34) = 1;
+    ADC(0x08) |= 8;
+    if (!soon(0x08, 8, 0)) return 0;
+    ADC(0x08) |= 4;
+    return soon(0x08, 4, 0);
+}
+
+int board_battery(void)
+{
+    static uint8_t state;                                 /* 0 not started, 1 ready, 2 measuring, 3 no converter */
+    if (!state) state = adc_start() ? 1 : 3;
+    if (state == 3) return 0;
+    if (state == 1) {
+        if (m0) ADC(0x08) |= 4; else ADC(0x08) |= 5u << 20;
+        state = 2;
+        return 0;
+    }
+    if (!(ADC(0x00) & (m0 ? 4u : 2u))) return 0;
+    uint32_t v = ADC(m0 ? 0x40 : 0x4C) & 0xFFF;
+    if (m0) ADC(0x00) = 4;
+    state = 1;
+    int mv = (int)(v * 3075 / 1000) - 300;                /* Baofeng's own formula, with four more bits */
+    return mv < 1 ? 1 : mv;
 }
 
 /* ---- time: SysTick, looked at and never an interrupt ---- */

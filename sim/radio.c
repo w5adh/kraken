@@ -346,6 +346,8 @@ static void gps_heard_from_us(uint8_t c)
     if (g_up >= 0) g_few = 1;
 }
 
+static uint32_t adc[32];
+static double adc_done;
 static uint32_t rd(uint32_t a, int n)
 {
     uint32_t v = 0, o;
@@ -359,6 +361,19 @@ static uint32_t rd(uint32_t a, int n)
     if (a == (m0 ? 0x4001380Cu : 0x40013808u)) return 417;                 /* what the loader set for 115,200 baud */
     if (a == (m0 ? 0x4000441Cu : 0x40004400u)) { if (!(rcc[7] >> 17 & 1)) die("GPS port has no clock", a); return (g_have ? 0x20u : 0) | 0x80u; }
     if (a == (m0 ? 0x40004424u : 0x40004404u)) { if (g_have && now() - g_gap > 0.35) { static int k; g_slow++; if (getenv("GAPS") && k++ < 40) printf("  waited %.2f ms, read at %08x from %08x\n", now() - g_gap, R[15], R[14]); } g_have = 0; g_read++; return g_byte; }
+    if (a >= 0x40012400 && a < 0x40012480) {              /* the converter, measuring the battery on PA1 */
+        uint32_t r = a - 0x40012400, mv = 7910;
+        if (!(rcc[6] >> 9 & 1)) die("converter has no clock", a);
+        on('v', &mv);
+        if (r == 0) return (m0 ? adc[2] & 1 : 0) | (adc_done && now() >= adc_done ? m0 ? 4u : 2u : 0);
+        if (r == (m0 ? 0x40u : 0x4Cu)) {
+            if (!adc_done || now() < adc_done) die("read the battery too soon", a);
+            if ((reg[A][0] >> (m0 ? 2 : 4) & (m0 ? 3 : 15)) != (m0 ? 3u : 0u) || adc[m0 ? 10 : 13] != (m0 ? 2u : 1u)) die("measured something else than the battery", a);
+            adc_done = 0;
+            return (mv + 300) * 1000 / 3075 + (uint32_t)(steps / 1999 % 5) - 2;
+        }
+        return adc[r / 4];
+    }
     if (a >= 0x40021000 && a < 0x40021040) return rcc[(a - 0x40021000) / 4];
     if (!m0 && a >= 0x40010000 && a < 0x40010010) return afio[(a - 0x40010000) / 4];
     if (a == 0xE000E018) return tick_on ? 0xFFFFFF - (uint32_t)(steps & 0xFFFFFF) : 0;
@@ -416,12 +431,20 @@ static void wr(uint32_t a, uint32_t v, int n)
         else if (!(m0 && r == 0x20)) die("wrote an unexpected GPS port register", a);
         return;
     }
-    if (a == (m0 ? 0x40021014u : 0x40021018u) || a == 0x4002101C) {
+    if ((m0 && a == 0x40021014) || a == 0x40021018 || a == 0x4002101C) {
         if (~v & rcc[(a - 0x40021000) / 4]) die("turned a clock off", v);
         rcc[(a - 0x40021000) / 4] = v;
         return;
     }
     if (!m0 && a == 0x40010004) { afio[1] = v; return; }
+    if (!m0 && a == 0x40021004) { if ((v ^ rcc[1]) & ~0xC000u) die("changed the processor's clock", v); rcc[1] = v; return; }
+    if (a >= 0x40012400 && a < 0x40012480) {
+        uint32_t r = a - 0x40012400;
+        if (!(rcc[6] >> 9 & 1)) die("converter has no clock", a);
+        if (r == 8 && (v & (m0 ? 4u : 1u << 22))) { if (!(v & 1)) die("converter started while off", v); adc_done = now() + 0.04; }
+        adc[r / 4] = r == 8 ? v & ~(m0 ? 4u : 0x40000Cu) : v;
+        return;
+    }
     if (a == 0x40003000 && (v == 0xAAAA || v == 0x5555 || v == 0xCCCC)) { if (v == 0xCCCC) dog = 1; fed = now(); return; }
     if (a == 0x40003004 && v == 4) return;
     if (a == 0xE000E010) { tick_on = v == 5; return; }
@@ -651,6 +674,7 @@ int main(int c, char **v)
         else if (!strcmp(k, "off")) { e->k = 'o'; sscanf(line, "%*s %lf", &e->a); e->b = 1e12; }
         else if (!strcmp(k, "update")) { e->k = 'u'; sscanf(line, "%*s %lf", &e->a); }
         else if (!strcmp(k, "shot")) { e->k = 'x'; sscanf(line, "%*s %lf %39s", &e->a, e->name); }
+        else if (!strcmp(k, "volts")) { e->k = 'v'; sscanf(line, "%*s %u %lf %lf", &e->x, &e->a, &e->b); }
         else if (!strcmp(k, "torch")) { e->k = 'l'; sscanf(line, "%*s %lf %u", &e->a, &e->x); }
         else if (!strcmp(k, "hear")) { e->k = 'h'; sscanf(line, "%*s %lf %u", &e->a, &e->x); }
         else if (!strcmp(k, "gps")) { e->k = 'g'; sscanf(line, "%*s %lf %u %u %u %lf", &e->a, &e->x, &e->y, &e->z, &e->b); }
