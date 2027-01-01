@@ -22,6 +22,10 @@ static uint16_t mix(uint16_t b, uint16_t c, int a)
     return (uint16_t)(m | (m >> 16));
 }
 
+uint16_t *gfx_line(int y) { idle(); return y >= top && y < top + STRIP_H ? &gfx_buf[(y - top) * LCD_W] : 0; }
+int gfx_sees(int y, int h) { return y < top + STRIP_H && y + h > top; }
+uint16_t gfx_mix(uint16_t b, uint16_t c, int a) { return a <= 0 ? b : a >= 16 ? c : mix(b, c, a); }
+
 void gfx_px(int x, int y, int a, uint16_t c)
 {
     y -= top;

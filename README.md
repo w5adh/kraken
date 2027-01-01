@@ -32,6 +32,7 @@ Works in the simulator: receive, dual watch, missed calls, scan, band scope, tra
 | `sim/gps.py`, `sim/gps_unit.c` | A pretend GPS receiver, damaged messages, and the clock checked hour by hour to 2059 |
 | `sim/battery.py` | The battery level at several voltages, and during a transmission |
 | `sim/scope.py` | The band scope: still with only noise, right about whose signal it is |
+| `sim/tune.py` | Tuning to a signal from the band scope, and back |
 | `sim/quick.py` | Everything in the quick menu, and a weak UHF call |
 | `sim/side.py` | The side keys, single watch, and that nothing is drawn under the radio's frame |
 | `sim/missed.py` | Leaves the simulated radio alone through some calls and checks the missed calls list |

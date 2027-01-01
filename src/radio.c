@@ -16,7 +16,7 @@ static struct {
     uint32_t t_send;
     uint8_t zone, chan;
     uint32_t t_tune, t_signal, t_start, t_end;
-    uint8_t scope_at, changed, open;
+    uint8_t scope_at, changed, open, guest;
     int16_t strength;
 } r;
 
@@ -28,6 +28,7 @@ static void go(ui_t *u, int side, uint32_t now)
     ui_channel(u, side, &r.c);
     rf_squelch(u->squelch);
     r.changed = u->changed;
+    r.guest = u->tuned;
     r.open = 0;
     rf_sound(&r.c, 0);
     rf_tune(&r.c);
@@ -39,8 +40,8 @@ static void go(ui_t *u, int side, uint32_t now)
 
 static void quiet(ui_t *u, uint32_t now)
 {
-    if (r.live) { rf_sound(&r.c, 0); r.t_end = now; ui_heard(u, r.zone, r.chan, r.t_start, r.t_signal); }
-    r.live = 0;
+    if (r.live) { rf_sound(&r.c, 0); r.t_end = now; if (!r.guest) ui_heard(u, r.zone, r.chan, r.t_start, r.t_signal); }
+    r.live = u->live = 0;
     if (u->screen == SC_RX) u->screen = SC_HOME;
 }
 
@@ -53,7 +54,7 @@ static int bars(int s)                   /* a rough S reading; not yet checked a
 static void scope(ui_t *u, uint32_t now)
 {
     static uint8_t waiting;
-    if (r.tuned) { quiet(u, now); if (r.open) rf_sound(&r.c, 0); r.open = 0; r.tuned = 0; r.scope_at = 0; waiting = 0; for (int i = 0; i < SCOPE_N; i++) u->scope[i] = 0; }
+    if (r.tuned) { quiet(u, now); if (r.open) rf_sound(&r.c, 0); r.open = 0; r.tuned = 0; r.scope_at = 0; waiting = 0; }
     if (!waiting) {
         rf_tune_raw(u->scope_mid - SCOPE_HALF + r.scope_at * 2500u);
         r.t_tune = now;
@@ -65,7 +66,41 @@ static void scope(ui_t *u, uint32_t now)
     u->scope[r.scope_at] = (uint8_t)(v < 0 ? 0 : v > 54 ? 54 : v);
     r.scope_at = (r.scope_at + 1) % SCOPE_N;
     if (!r.scope_at) ui_scope_done(u);
+    else if (r.scope_at == SCOPE_N / 2) ui_scope_row(u);
     waiting = 0;
+}
+
+/* The bars are 25 kHz apart. This measures around one in steps of 2.5 kHz with the narrow filter, takes the middle of
+ * the strong part and rounds it to a frequency people use. */
+static void pinpoint(ui_t *u, uint32_t now)
+{
+    static int16_t v[17];
+    static uint8_t at, waiting;
+    static uint32_t mid;
+    static uint8_t job;
+    if (r.tuned) { quiet(u, now); if (r.open) rf_sound(&r.c, 0); r.open = r.tuned = 0; }
+    if (!mid || job != u->changed) { job = u->changed; at = waiting = 0; mid = u->tune.rx; }
+    if (!waiting) {
+        rf_tune_narrow(mid - 2000u + at * 250u);
+        r.t_tune = now;
+        waiting = 1;
+        return;
+    }
+    if (now - r.t_tune < 10) return;
+    v[at] = (int16_t)rf_strength();
+    waiting = 0;
+    if (++at < 17) return;
+    at = 0;
+    uint32_t was = mid;
+    mid = 0;
+    int top = 3;                                          /* within 12.5 kHz of the bar */
+    for (int i = 4; i < 14; i++) if (v[i] > v[top]) top = i;
+    int lo = top, hi = top;
+    while (lo > 0 && v[lo - 1] > v[top] - 12) lo--;
+    while (hi < 16 && v[hi + 1] > v[top] - 12) hi++;
+    uint32_t f = was - 2000u + (uint32_t)(lo + hi) * 125u, five = (f + 250) / 500 * 500, twelve = (f + 625) / 1250 * 1250;
+    uint32_t d5 = f > five ? f - five : five - f, d12 = f > twelve ? f - twelve : twelve - f;
+    ui_tuned(u, f > 40000000 && d12 < d5 ? twelve : five);
 }
 
 static int scan_on(ui_t *u)              /* the next channel that isn't left out; 0 = there is none */
@@ -128,9 +163,10 @@ void radio_poll(ui_t *u, uint32_t now)
     if (send(u, now)) return;
     if (u->screen == SC_START) return;
     if (u->screen == SC_SCOPE) { scope(u, now); return; }
+    if (u->tuned && u->tune_find) { pinpoint(u, now); return; }
 
     if (!r.tuned) { go(u, u->active, now); return; }
-    if (u->single && r.side != u->active) { quiet(u, now); go(u, u->active, now); return; }
+    if ((u->single || u->tuned) && r.side != u->active) { quiet(u, now); go(u, u->active, now); return; }
     if (r.zone != u->zone[r.side] || r.chan != u->chan[r.side]) {     /* the user moved this side */
         quiet(u, now);
         go(u, r.side, now);
@@ -148,6 +184,7 @@ void radio_poll(ui_t *u, uint32_t now)
 
     int open = rf_open(&r.c);
     r.strength = (int16_t)rf_strength();
+    if (u->tuned) u->meter = (uint8_t)bars(r.strength);
     if (r.live) {
         if (open) r.t_signal = now;
         else if (now - r.t_signal > FADE) { quiet(u, now); return; }
@@ -157,7 +194,7 @@ void radio_poll(ui_t *u, uint32_t now)
         return;
     }
     if (open) {
-        r.live = 1;
+        r.live = u->live = 1;
         r.t_start = r.t_signal = now;
         rf_sound(&r.c, 1);
         return;
@@ -169,7 +206,7 @@ void radio_poll(ui_t *u, uint32_t now)
     if (u->scanning) {
         scan_on(u);
         go(u, u->active, now);
-    } else if (!u->single) go(u, r.side ^ 1, now);
+    } else if (!u->single && !u->tuned) go(u, r.side ^ 1, now);
 }
 
 int radio_live(void) { return r.live; }

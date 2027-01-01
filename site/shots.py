@@ -18,7 +18,7 @@ JS = r"""async ([w, sample, theme, steps]) => {
   if (steps[0] !== 'start') {
     x.press(3);
     if (theme) { for (const k of [2, 1, 1, 1, 1, 1, 1, 1, 2]) x.press(k); for (let i = 0; i < theme; i++) x.press(1); x.press(2); x.press(3); }
-    for (const s of steps) { if (s === 'sweep') { for (let i = 0; i < 30; i++) x.tick(9e6 + i); } else if (s === 'sky') { x.tick(9e6); sky(); } else if (typeof s === 'number') x.seconds(s); else if (s === 'gone') { x.tick(9e6); x.miss(0, 0, 7e5, 3); x.miss(1, 1, 5e5, 1); x.miss(0, 1, 1.3e5, 2); sky(); } else if (s.startsWith('rx')) x.receive(1, +s.slice(2)); else x.press(key[s]); }
+    for (const s of steps) { if (s === 'sweep') { for (let i = 0; i < 60; i++) x.tick(9e6 + i * 650); } else if (s === 'sky') { x.tick(9e6); sky(); } else if (typeof s === 'number') x.seconds(s); else if (s === 'gone') { x.tick(9e6); x.miss(0, 0, 7e5, 3); x.miss(1, 1, 5e5, 1); x.miss(0, 1, 1.3e5, 2); sky(); } else if (s.startsWith('rx')) x.receive(1, +s.slice(2)); else x.press(key[s]); }
   }
   const c = document.createElement('canvas'); c.width = 480; c.height = 384;
   const d = document.createElement('canvas'); d.width = 148; d.height = 128;
@@ -29,7 +29,7 @@ JS = r"""async ([w, sample, theme, steps]) => {
 D = "down"
 SHOTS = {"startup": (0, ["start"]), "home": (0, []), "receiving": (0, ["rx8", 12]), "transmitting": (0, ["talk", 4]), "listen": (0, ["up", "up", "talk"]),
          "menu": (0, ["menu"]), "channels": (0, ["menu", "menu"]), "zones": (0, ["menu", D, "menu"]), "missed": (0, ["gone", "menu", D, D, D, D, "menu"]), "missed-home": (0, ["gone"]), "quick": (0, ["star", "n4", "n4", "n1"]), "single": (0, ["sk2"]), "gps": (0, ["sky", "menu", D, D, D, D, D, "menu"]), "clock": (0, ["sky", "menu", D, D, D, D, D, D, "menu"]),
-         "scope": (0, ["back", "menu", D, D, D, "menu", "sweep"])}
+         "tuned": (0, ["back", "menu", D, D, D, "menu", "sweep", "menu", "sweep"]), "scope": (0, ["back", "menu", D, D, D, "menu", "sweep"])}
 NAMES = ["abyss", "blood-tide", "kelp", "treasure", "deep-violet", "ice", "sandbar", "ink", "night-watch", "daylight"]
 SHOTS.update({"color-" + n: (i, [[], ["rx7", 9], ["menu"]][i % 3]) for i, n in enumerate(NAMES)})
 with sync_playwright() as pw:

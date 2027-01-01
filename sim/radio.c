@@ -396,7 +396,7 @@ static void finish(const char *how)
     if (g_lost * 500 > g_read) { printf("  FAILED: too many GPS bytes lost\n"); failed = 1; }
     if (!strcmp(how, "power let go") && !lvl(gps_pin)) { printf("  FAILED: GPS left on\n"); failed = 1; }
     if (rf[0x30] & 0xE) { printf("  FAILED: still transmitting\n"); failed = 1; }
-    for (int i = 0; i < nev; i++) if (strchr("xhtl", ev[i].k) && !ev[i].done) left++;
+    for (int i = 0; i < nev; i++) if (strchr("xhtlf", ev[i].k) && !ev[i].done) left++;
     printf("  %s at %.0f ms, stack %u bytes, %s\n", how, now(), 0x200057F0 - low_sp, failed || left ? "FAILED" : "every check passed");
     exit(failed || left ? 1 : 0);
 }
@@ -622,6 +622,7 @@ static void look(void)
         if (ev[i].done || t < ev[i].a) continue;
         if (ev[i].k == 'x') { shot(ev[i].name); ev[i].done = 1; if (!lit || !lvl(PIN(A, 4))) { printf("  FAILED: screen dark at %.0f\n", t); failed = 1; } }
         if (ev[i].k == 'l') { ev[i].done = 1; if ((unsigned)lvl(PIN(F, 4)) != ev[i].x) { printf("  FAILED: flashlight wrong at %.0f\n", t); failed = 1; } }
+        if (ev[i].k == 'f') { ev[i].done = 1; if (tuned_to() != ev[i].x) { printf("  FAILED at %.0f: tuned to %u, not %u\n", t, tuned_to(), ev[i].x); failed = 1; } }
         if (ev[i].k == 'h') {
             uint32_t s = audio();
             ev[i].done = 1;
@@ -675,6 +676,7 @@ int main(int c, char **v)
         else if (!strcmp(k, "update")) { e->k = 'u'; sscanf(line, "%*s %lf", &e->a); }
         else if (!strcmp(k, "shot")) { e->k = 'x'; sscanf(line, "%*s %lf %39s", &e->a, e->name); }
         else if (!strcmp(k, "volts")) { e->k = 'v'; sscanf(line, "%*s %u %lf %lf", &e->x, &e->a, &e->b); }
+        else if (!strcmp(k, "tuned")) { e->k = 'f'; sscanf(line, "%*s %lf %u", &e->a, &e->x); }
         else if (!strcmp(k, "torch")) { e->k = 'l'; sscanf(line, "%*s %lf %u", &e->a, &e->x); }
         else if (!strcmp(k, "hear")) { e->k = 'h'; sscanf(line, "%*s %lf %u", &e->a, &e->x); }
         else if (!strcmp(k, "gps")) { e->k = 'g'; sscanf(line, "%*s %lf %u %u %u %lf", &e->a, &e->x, &e->y, &e->z, &e->b); }

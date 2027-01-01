@@ -38,6 +38,7 @@ test: build/gps_unit build/readback build/keys build/radio build/kraken.bin buil
 	python3 sim/backup.py
 	python3 sim/battery.py
 	python3 sim/scope.py
+	python3 sim/tune.py
 	python3 sim/quick.py
 	python3 sim/side.py
 clean:

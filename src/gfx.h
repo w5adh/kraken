@@ -35,6 +35,9 @@ int gfx_width(const font_t *f, const char *s);
 void gfx_textr(const font_t *f, int xr, int y, uint16_t c, const char *s);
 void gfx_textc(const font_t *f, int xc, int y, uint16_t c, const char *s);
 void gfx_mask(int x, int y, int w, int h, const uint8_t *bits, uint16_t c);
+int gfx_sees(int y, int h);                                /* is any of these rows in the current strip? */
+uint16_t gfx_mix(uint16_t b, uint16_t c, int a);          /* a = 0 (all b) to 16 (all c) */
+uint16_t *gfx_line(int y);                                /* the 160 pixels of this row, or 0 when it is not in the strip */
 void gfx_px(int x, int y, int a, uint16_t c);             /* a = 0 to 16 */
 
 #endif

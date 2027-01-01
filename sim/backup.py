@@ -61,6 +61,6 @@ for board in ("m0", "m4"):
     r = subprocess.run(["build/radio", "build/kraken.bin", board, "build/sim/memory.bin", "build/sim/q.txt", "build/sim/q_"],
                        capture_output=True, text=True)
     line = open("build/sim/q_out.bin", "rb").read().decode("ascii")
-    if r.returncode or not line.startswith("KRAKEN 0.9 board M" + board[1]) or not line.endswith("\r\n"):
+    if r.returncode or not line.startswith("KRAKEN 0.9.1 board M" + board[1]) or not line.endswith("\r\n"):
         sys.exit("%s: Kraken's answer to '?' is wrong: %r %s" % (board, line, r.stdout + r.stderr))
     print("%s: Kraken says %s" % (board, line.strip()))

@@ -32,9 +32,9 @@ void EXPORT(add_chan)(int z, uint32_t rx, uint32_t tx, int tone, int flags)
     name(c->name);
     c->rx = rx; c->tx = tx; c->tone = (uint16_t)tone; c->flags = (uint8_t)flags;
 }
+static const uint8_t band[SCOPE_N] = { 5, 7, 6, 8, 5, 22, 34, 19, 6, 8, 5, 7, 9, 6, 5, 8, 20, 30, 18, 7, 5, 7, 15, 38, 52, 35, 14, 6, 8, 5, 7, 6, 9, 7, 5, 7, 5, 8, 26, 41, 24, 7, 6, 5, 8, 6, 7, 5 };
 void EXPORT(start)(int zb, int cb)
 {
-    static const uint8_t band[SCOPE_N] = { 5, 7, 6, 8, 5, 22, 34, 19, 6, 8, 5, 7, 9, 6, 5, 8, 20, 30, 18, 7, 5, 7, 15, 38, 52, 35, 14, 6, 8, 5, 7, 6, 9, 7, 5, 7, 5, 8, 26, 41, 24, 7, 6, 5, 8, 6, 7, 5 };
     ui_init(&u);
     /* the same start as src/main.c: the first zone with channels, and no reading the radio can't take yet */
     u.hour = 255;
@@ -45,11 +45,30 @@ void EXPORT(start)(int zb, int cb)
     if (cnt[u.zone[1]] > 1) u.chan[1] = 1;
     if (zb >= 0 && zb < ZN && cb >= 0 && cb < cnt[zb]) { u.zone[1] = (uint8_t)zb; u.chan[1] = (uint8_t)cb; }
     u.no_channels = !store_total();
-    for (int i = 0; i < SCOPE_N; i++) u.scope[i] = band[i];
 }
 void EXPORT(press)(int k) { ui_key(&u, k); }
 void EXPORT(seconds)(int s) { u.seconds = (uint16_t)s; }
-void EXPORT(tick)(double ms) { ui_tick(&u, (uint32_t)ms); if (u.screen == SC_SCOPE) { ui_scope_done(&u); ui_tick(&u, (uint32_t)ms); } }
+static uint32_t dice(void) { static uint32_t x = 7; x = x * 1664525u + 1013904223u; return x >> 20; }
+void EXPORT(tick)(double ms)                              /* and a pretend band: some signals stay, one comes and goes */
+{
+    static uint32_t last;
+    uint32_t now = (uint32_t)ms;
+    ui_tick(&u, now);
+    if (now - last < 300) return;
+    last = now;
+    if (u.screen == SC_TUNED) {
+        if (u.tune_find) ui_tuned(&u, u.tune.rx);
+        u.live = 1;
+        u.meter = (uint8_t)(7 + dice() % 2);
+    }
+    if (u.screen != SC_SCOPE) return;
+    for (int i = 0; i < SCOPE_N; i++) {
+        int on = band[i] < 12 || i < 30 || now / 7000 & 1;
+        u.scope[i] = (uint8_t)((on ? band[i] : 6) + dice() % 4);
+    }
+    static int half;
+    if (half ^= 1) ui_scope_row(&u); else ui_scope_done(&u);
+}
 void EXPORT(miss)(int z, int c, double ago, int calls)   /* pretend calls that nobody was there for */
 {
     uint32_t now = u.now, touched = u.touched;

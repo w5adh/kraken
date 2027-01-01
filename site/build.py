@@ -46,7 +46,7 @@ FEATURES = [
     ("gps", "GPS", "Your grid square, latitude, longitude, altitude and heading. You can switch it off to save the battery."),
     ("clock", "A clock that sets itself", "GPS sets the time. Pick your time zone once, and US daylight saving changes happen on their own."),
     ("scan", "Scan", "Press SK1 to run through the zone you're in. It stops on a call and skips channels you left out."),
-    ("scope", "Band scope", "Shows 1.2 MHz, centered on your channel, and names the strongest one if it's saved in any zone. If it isn't, you see its frequency."),
+    ("scope", "Band scope", "Shows 1.2 MHz around your channel, with a waterfall, and names the strongest signal. Green tunes to it, and blue goes back."),
     ("zone", "Ten zones, 1,000 channels", "Uses the channels already in your radio. There's nothing to convert."),
     ("color", "Ten color schemes", "From dark Abyss to Daylight, with a red one for use at night."),
     ("save", "Remembers where you were", "Your channels, zone, colors and locks come back when you switch on."),

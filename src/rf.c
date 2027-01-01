@@ -113,6 +113,7 @@ static void tune(uint32_t f, int narrow)
     rf_write(0x30, RX_ON);
 }
 
+void rf_tune_narrow(uint32_t f) { tune(f, 1); }
 void rf_tune_raw(uint32_t f) { tune(f, 0); }     /* wide: the steps are 25 kHz, so nothing falls between two */
 
 void rf_tune(const chan_t *c)

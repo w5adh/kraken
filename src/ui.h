@@ -21,7 +21,7 @@ typedef struct {
     uint16_t bg, panel, low, line, arm, acc, hot, hotarm, hot2, text, mut;
 } theme_t;
 
-enum { SC_START, SC_HOME, SC_RX, SC_TX, SC_LOCKED, SC_MENU, SC_CHANNELS, SC_ZONES, SC_SCOPE, SC_GPS, SC_COLORS, SC_ABOUT, SC_MISSED, SC_CLOCK, SC_QUICK };
+enum { SC_START, SC_HOME, SC_RX, SC_TX, SC_LOCKED, SC_MENU, SC_CHANNELS, SC_ZONES, SC_SCOPE, SC_GPS, SC_COLORS, SC_ABOUT, SC_MISSED, SC_CLOCK, SC_QUICK, SC_TUNED };
 #define ZONES_TIME 32                                     /* seven US ones, then UTC -12 to +12 */
 enum { REF_LOCK, REF_BAND, REF_TIME };                  /* locked, outside this radio's bands, talked too long */
 enum { KEY_UP, KEY_DOWN, KEY_OK, KEY_BACK, KEY_AB, KEY_PTT_ON, KEY_PTT_OFF, KEY_SCAN, KEY_WATCH,
@@ -29,6 +29,7 @@ enum { KEY_UP, KEY_DOWN, KEY_OK, KEY_BACK, KEY_AB, KEY_PTT_ON, KEY_PTT_OFF, KEY_
 
 #define MISSED 12
 #define SCOPE_N 48                                        /* bars in the band scope, 25 kHz apart: 1.2 MHz */
+#define FALL_N 50                                         /* rows of waterfall, two a sweep: about 17 seconds */
 #define SCOPE_HALF (SCOPE_N * 1250)                       /* from the middle to an edge, in 10 Hz */
 typedef struct { uint8_t zone, chan, count; uint32_t first, last; } missed_t;  /* times in ms since start */
 
@@ -70,6 +71,12 @@ typedef struct {
     uint8_t scope[SCOPE_N];                                    /* 0 to 54 */
     uint8_t scope_hit;                                    /* the bar that is a real signal, 255 = none */
     uint8_t scope_zone, scope_chan;                       /* the saved channel it belongs to; zone 255 = none, 254 = still looking */
+    uint8_t scope_pick;                                   /* a bar chosen with the arrows, 255 = follow the strongest */
+    uint8_t peak[SCOPE_N];                                /* the highest each bar has been, slowly falling */
+    uint8_t fall[FALL_N][SCOPE_N], fall_at;               /* the waterfall: 0 to 31 over the noise, and the newest row */
+    chan_t tune;                                          /* what the scope tuned to, heard in place of the active side */
+    uint8_t tuned, tune_find;                             /* in use; still finding its exact frequency */
+    uint8_t live;                                         /* a call is being heard */
     uint32_t scope_seen;                                  /* ms: when that signal was last there */
 } ui_t;
 
@@ -89,6 +96,8 @@ int dcs_code(unsigned index);
 int ui_in_band(uint32_t f);
 int ui_can_transmit(const chan_t *c);
 void ui_channel(const ui_t *u, int side, chan_t *c);      /* the channel on a side, with the quick menu's changes */
+void ui_tuned(ui_t *u, uint32_t f);                       /* the exact frequency of what the scope tuned to */
+void ui_scope_row(ui_t *u);                               /* half a sweep: the waterfall moves on */
 void ui_scope_done(ui_t *u);                              /* every bar has been measured again */
 int ui_skipped(const ui_t *u, int zone, int chan);
 void ui_init(ui_t *u);

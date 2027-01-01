@@ -58,6 +58,7 @@ static int has_input(const chan_t *c) { return c->tx && c->tx != c->rx && ui_in_
 
 void ui_channel(const ui_t *u, int side, chan_t *c)
 {
+    if (u->tuned && side == u->active) { *c = u->tune; return; }
     store_get(u->zone[side], u->chan[side], c);
     if (u->quick_zone != u->zone[side] || u->quick_chan != u->chan[side]) return;
     if (u->power) c->flags = (uint8_t)((c->flags & ~(CH_LOW | CH_MID)) | (u->power == 3 ? CH_LOW : u->power == 2 ? CH_MID : 0));
@@ -479,31 +480,116 @@ static void draw_list(const ui_t *u)
     }
 }
 
+static int pointed(const ui_t *u) { return u->scope_pick < SCOPE_N ? u->scope_pick : u->scope_hit; }   /* the bar green tunes to */
+
+/* The waterfall's colors, 64 steps: night blue, blue, cyan, green, yellow, orange, red, white. Night Watch keeps to its
+ * reds, so as not to spoil anyone's eyes in the dark. */
+#define NIGHT 8
+static uint16_t glow[64];
+
+static void mix_glow(const ui_t *u)
+{
+    static const struct { uint8_t at; uint16_t c; } stop[] = { { 0, 0x0022 }, { 9, 0x08A9 }, { 18, 0x0A17 }, { 27, 0x05DA }, { 35, 0x0E8C }, { 43, 0xEF02 },
+        { 50, 0xFC00 }, { 57, 0xF986 }, { 63, 0xFFFE } };
+    static uint8_t made = 255;
+    if (made == u->theme) return;
+    made = u->theme;
+    for (int i = 0, k = 0; i < 64; i++) {
+        if (u->theme == NIGHT) {
+            glow[i] = i < 20 ? gfx_mix(T->bg, T->arm, i * 4 / 5) : i < 44 ? gfx_mix(T->arm, T->acc, (i - 20) * 2 / 3) : gfx_mix(T->acc, T->text, (i - 44) * 16 / 19);
+            continue;
+        }
+        while (i > stop[k + 1].at) k++;
+        glow[i] = gfx_mix(stop[k].c, stop[k + 1].c, (i - stop[k].at) * 16 / (stop[k + 1].at - stop[k].at));
+    }
+}
+
+/* From 48 bars to 144 pixels: in between, the value runs in a straight line. Gives three times the value. There is no
+ * division in the pixel loops, because the older processor has to do each one in software. */
+static void spread(const uint8_t *v, uint8_t *o)
+{
+    *o++ = (uint8_t)(v[0] * 3);
+    for (int b = 0; b < SCOPE_N - 1; b++, v++) {
+        int a = v[0], n = v[1];
+        *o++ = (uint8_t)(a * 3);
+        *o++ = (uint8_t)(a * 2 + n);
+        *o++ = (uint8_t)(a + n * 2);
+    }
+    *o++ = (uint8_t)(v[0] * 3);
+    *o = (uint8_t)(v[0] * 3);
+}
+
+#define SPEC_Y 63                                         /* the foot of the spectrum; the waterfall hangs below it */
+#define SPEC_H 22
+
 static void draw_scope(const ui_t *u)
 {
     chan_t c;
     char s[16];
-    int hit = u->scope_hit, real = hit < SCOPE_N, named = real && u->scope_zone < 254;
-    header("Band scope", 0);
-    gfx_rrect(LEFT, 17, WIDE, 34, 8, T->panel);
+    int hit = pointed(u), real = hit < SCOPE_N, named = real && u->scope_zone < 254;
+    mix_glow(u);
     if (named) store_get(u->scope_zone, u->scope_chan, &c);
     else store_get(u->zone[u->active], u->chan[u->active], &c);
     if (!named) freq(s, u->scope_mid + (uint32_t)(hit * 2500) - SCOPE_HALF);
     else freq(s, c.rx);
-    gfx_textr(&font_small, LEFT + WIDE - 3, 2, real ? T->text : T->mut, real ? s : "No signals");
-    if (real && !named) gfx_text(&font_name, INK, 22, T->text, s);       /* nobody you have saved: its frequency instead */
-    else name_line(INK, INK_W, 22, real ? T->text : T->mut, c.name);     /* dim = your channel, in the middle of the scope */
-    for (int i = 0; i < SCOPE_N; i++) {
-        int h = u->scope[i];
-        if (h < 2) h = 2;
-        gfx_rect(LEFT + i * 3, 108 - h, 2, h, i == hit ? T->hot : h > 14 ? T->acc : T->arm);
+    if (real && !named) gfx_text(&font_name, LEFT + 3, 2, T->text, s);  /* nobody you have saved: its frequency instead */
+    else name_line(LEFT + 3, WIDE - 6, 2, real ? T->text : T->mut, c.name);     /* dim = your channel, in the middle of the scope */
+    gfx_text(&font_small, LEFT + 3, 28, real ? T->acc : T->mut, !real ? "No signals" : named ? s : "Not saved");
+    gfx_rrect(LEFT + WIDE - 42, 28, 40, 13, 6, T->acc);   /* what the green key does here */
+    gfx_textc(&font_small, LEFT + WIDE - 22, 28, T->bg, "Tune");
+    uint8_t at[WIDE], top[WIDE];
+    if (gfx_sees(SPEC_Y - SPEC_H, SPEC_H)) {              /* the spectrum, lit from below */
+        spread(u->scope, at);
+        spread(u->peak, top);
+        for (int x = 0; x < WIDE; x++) { at[x] = (uint8_t)((at[x] * 39 >> 8) + 1); top[x] = (uint8_t)((top[x] * 39 >> 8) + 1); }
+        for (int y = SPEC_Y - SPEC_H; y < SPEC_Y; y++) {
+            uint16_t *p = gfx_line(y);
+            if (!p) continue;
+            p += LEFT;
+            int up = SPEC_Y - y;
+            uint16_t body = glow[up * 2 + 10], edge = glow[up + 39], dot = gfx_mix(T->bg, T->text, 9);
+            for (int x = 0; x < WIDE; x++) {
+                if (up < at[x]) p[x] = body;
+                else if (up == at[x]) p[x] = edge;
+                else if (up == top[x] && up > 3) p[x] = dot;
+            }
+        }
     }
-    gfx_rect(LEFT, 108, WIDE, 1, T->arm);
-    gfx_rect(LEFT + 71, 109, 4, 3, T->acc);                              /* your channel */
+    for (int r = 0; r < FALL_N; r++) {                    /* the waterfall: the newest row on top */
+        uint16_t *p = gfx_line(SPEC_Y + 1 + r);
+        if (!p) continue;
+        int k = u->fall_at - r;
+        spread(u->fall[k < 0 ? k + FALL_N : k], at);
+        p += LEFT;
+        for (int x = 0; x < WIDE; x++) p[x] = glow[at[x] * 171 >> 8];
+    }
+    gfx_rect(LEFT, SPEC_Y, WIDE, 1, T->line);
+    if (real) for (int i = 0; i < 4; i++) gfx_rect(LEFT + hit * 3 - 2 + i, SPEC_Y - 1 + i, 7 - 2 * i, 1, T->hot);      /* an arrow into the waterfall */
     freq(s, u->scope_mid - SCOPE_HALF);
-    gfx_text(&font_small, LEFT + 3, 111, T->mut, s);
+    gfx_text(&font_small, LEFT + 1, 115, T->mut, s);
+    freq(s, u->scope_mid);
+    gfx_textc(&font_small, MID, 115, T->acc, s);          /* your channel */
     freq(s, u->scope_mid + SCOPE_HALF);
-    gfx_textr(&font_small, LEFT + WIDE - 3, 111, T->mut, s);
+    gfx_textr(&font_small, LEFT + WIDE - 1, 115, T->mut, s);
+}
+
+static void draw_tuned(const ui_t *u)                     /* listening to what the scope found */
+{
+    char s[24];
+    uint16_t fill = u->live ? T->acc : T->panel, ink = u->live ? T->bg : T->text;
+    header(u->live ? "Receiving" : "Tuned", "Blue: scope");
+    gfx_rrect(LEFT, 17, WIDE, 71, 8, fill);
+    gfx_text(&font_small, INK, 20, ink, u->tune_find ? "Finding it" : u->tune.tx ? "Saved channel" : "Not saved");
+    name_line(INK, INK_W, 37, ink, u->tune.name);
+    freq(s, u->tune.rx);
+    gfx_text(&font_town, INK, 69, ink, s);
+    tone_text(s, &u->tune);
+    gfx_textr(&font_small, INK + INK_W, 71, ink, s);
+    meter(89, u->meter, T->arm, T->acc);
+    gfx_text(&font_small, LEFT + 3, 111, T->text, "Signal");
+    if (u->meter > 9) put(s, "S9+");
+    else { s[0] = 'S'; num(s + 1, u->meter, 1); }
+    gfx_textr(&font_small, LEFT + WIDE - 3, 111, T->acc, s);
 }
 
 static void degrees(char *p, int32_t v, char pos, char neg)
@@ -585,6 +671,7 @@ void ui_draw(const ui_t *u)
     case SC_SCOPE: draw_scope(u); break;
     case SC_GPS: draw_gps(u); break;
     case SC_QUICK: draw_quick(u); break;
+    case SC_TUNED: draw_tuned(u); break;
     case SC_ABOUT: draw_about(u); break;
     default: draw_list(u); break;
     }
@@ -601,7 +688,7 @@ void ui_init(ui_t *u)
     u->heading = -1;
     u->tz = 19;
     u->squelch = 3;
-    u->scope_hit = 255;
+    u->scope_hit = u->scope_pick = 255;
 }
 
 /* ---- missed calls ---- */
@@ -644,10 +731,38 @@ void ui_heard(ui_t *u, int zone, int chan, uint32_t from, uint32_t to)
 
 static struct { uint8_t turn, at, got; uint32_t off; } look;
 
+static void look_again(ui_t *u)
+{
+    u->scope_zone = 254;
+    look.turn = look.at = look.got = 0;
+    look.off = 1251;
+}
+
+void ui_scope_row(ui_t *u)                                /* a new line for the waterfall */
+{
+    int sum = 0;
+    for (int i = 0; i < SCOPE_N; i++) sum += u->scope[i];
+    u->fall_at = (uint8_t)((u->fall_at + 1) % FALL_N);
+    for (int i = 0; i < SCOPE_N; i++) {                   /* the noise sits near 3, so it shows faintly */
+        int v = u->scope[i] - sum / SCOPE_N + 3;
+        u->fall[u->fall_at][i] = (uint8_t)(v < 0 ? 0 : v > 31 ? 31 : v);
+    }
+}
+
 void ui_scope_done(ui_t *u)
 {
     int best = 0, sum = 0, hit = u->scope_hit;
     for (int i = 0; i < SCOPE_N; i++) { sum += u->scope[i]; if (u->scope[i] > u->scope[best]) best = i; }
+    ui_scope_row(u);
+    for (int i = 0; i < SCOPE_N; i++) {
+        if (u->peak[i]) u->peak[i]--;
+        if (u->scope[i] > u->peak[i]) u->peak[i] = u->scope[i];
+    }
+    if (u->scope_pick < SCOPE_N) {                        /* ten seconds after the last key it follows the strongest again */
+        if (u->now - u->touched < 10000) return;
+        u->scope_pick = u->scope_hit = 255;
+        hit = 255;
+    }
     if (hit < SCOPE_N && u->scope[best] < u->scope[hit] + 3) best = hit;      /* don't hop between two that are nearly equal */
     if (u->scope[best] < sum / SCOPE_N + CLEAR) {
         if (hit < SCOPE_N && u->now - u->scope_seen > 2000) u->scope_hit = 255;
@@ -656,14 +771,12 @@ void ui_scope_done(ui_t *u)
     u->scope_seen = u->now;
     if (best == hit) return;
     u->scope_hit = (uint8_t)best;
-    u->scope_zone = 254;
-    look.turn = look.at = look.got = 0;
-    look.off = 1251;
+    look_again(u);
 }
 
 static void scope_look(ui_t *u)                           /* a few names at a time: this zone first, then the others */
 {
-    uint32_t f = u->scope_mid + (uint32_t)u->scope_hit * 2500 - SCOPE_HALF;
+    uint32_t f = u->scope_mid + (uint32_t)pointed(u) * 2500 - SCOPE_HALF;
     int here = u->zone[u->active], z = !look.turn ? here : look.turn - 1;
     for (int k = 0; k < 6; k++, look.at++) {
         chan_t c;
@@ -679,10 +792,39 @@ static void scope_look(ui_t *u)                           /* a few names at a ti
     }
 }
 
+void ui_tuned(ui_t *u, uint32_t f)
+{
+    u->tune.rx = f;
+    u->tune_find = 0;
+    u->changed++;
+    freq(u->tune.name, f);
+}
+
+/* Green on the scope: listen to the bar in orange, or to your own channel when there is none. A saved channel
+ * brings its talk frequency along. Anything else can only be listened to. */
+static void tune_in(ui_t *u)
+{
+    int i = pointed(u), a = u->active;
+    u->scanning = u->monitor = u->live = 0;
+    u->meter = 0;
+    if (i >= SCOPE_N) store_get(u->zone[a], u->chan[a], &u->tune);
+    else if (u->scope_zone < 254) store_get(u->scope_zone, u->scope_chan, &u->tune);
+    else {
+        char *p = (char *)&u->tune;
+        for (unsigned k = 0; k < sizeof u->tune; k++) p[k] = 0;
+        ui_tuned(u, u->scope_mid + (uint32_t)i * 2500 - SCOPE_HALF);
+        u->tune_find = 1;
+    }
+    u->tune.rx_tone = 0;                                  /* hear whoever is there */
+    u->tuned = 1;
+    u->changed++;
+    u->screen = SC_TUNED;
+}
+
 void ui_tick(ui_t *u, uint32_t now)
 {
     u->now = now;
-    if (u->screen == SC_SCOPE && u->scope_hit < SCOPE_N && u->scope_zone == 254) scope_look(u);
+    if (u->screen == SC_SCOPE && pointed(u) < SCOPE_N && u->scope_zone == 254) scope_look(u);
     if (u->wait.count && now - u->wait.last >= 10000) miss(u);
     if (u->gps_fix && now - u->fixed_at > 10000) u->gps_fix = 0;
     static uint32_t sec;
@@ -748,9 +890,10 @@ void ui_key(ui_t *u, int key)
         return;
     }
     if (key == KEY_PTT_OFF) {
-        if (u->screen == SC_TX || u->screen == SC_LOCKED) u->screen = SC_HOME;
+        if (u->screen == SC_TX || u->screen == SC_LOCKED) u->screen = u->tuned ? SC_TUNED : SC_HOME;
         return;
     }
+    if (u->screen == SC_TUNED && (key == KEY_BACK || key == KEY_SCAN || key == KEY_WATCH || key == KEY_QUICK)) { u->tuned = u->live = 0; u->changed++; }
     if ((key == KEY_SCAN || key == KEY_WATCH) && u->screen != SC_TX && u->screen != SC_LOCKED && u->screen != SC_START) {
         if (key == KEY_SCAN) { u->scanning ^= 1; u->monitor = 0; }   /* the side keys work from any screen */
         else u->single ^= 1;
@@ -770,6 +913,18 @@ void ui_key(ui_t *u, int key)
         else if (move) u->cursor = (uint8_t)step(u->cursor, 6, key);
         else if (key == KEY_OK) quick(u, u->cursor);
         else if (key == KEY_BACK) u->screen = SC_HOME;
+        return;
+    case SC_SCOPE:
+        if (key == KEY_OK) tune_in(u);
+        else if (key == KEY_BACK) u->screen = SC_MENU;
+        else if (move) {                                  /* up is higher */
+            int at = (pointed(u) < SCOPE_N ? pointed(u) : SCOPE_N / 2) + (key == KEY_UP ? 1 : -1);
+            u->scope_pick = (uint8_t)(at < 0 ? 0 : at >= SCOPE_N ? SCOPE_N - 1 : at);
+            look_again(u);
+        }
+        return;
+    case SC_TUNED:
+        if (key == KEY_BACK) u->screen = SC_SCOPE;
         return;
     case SC_TX: case SC_LOCKED:                           /* only releasing PTT ends these */
         return;
@@ -792,7 +947,8 @@ void ui_key(ui_t *u, int key)
             case 3:
                 store_get(u->zone[a], u->chan[a], &c);
                 u->scope_mid = c.rx;                      /* in the middle */
-                u->scope_hit = 255;
+                u->scope_hit = u->scope_pick = 255;
+                for (int i = 0; i < SCOPE_N; i++) { u->scope[i] = u->peak[i] = 0; for (int k = 0; k < FALL_N; k++) u->fall[k][i] = 0; }
                 u->screen = SC_SCOPE;
                 break;
             case 4: u->screen = SC_MISSED; u->cursor = u->unseen = 0; break;

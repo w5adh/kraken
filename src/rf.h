@@ -7,6 +7,7 @@
 void rf_init(void);
 void rf_tune(const chan_t *c);           /* frequency, width, mode and tone; sound stays off */
 void rf_tune_raw(uint32_t f);            /* for the band scope */
+void rf_tune_narrow(uint32_t f);         /* and for finding a signal's exact place */
 int rf_strength(void);                   /* 0 to 511, half-decibel steps */
 int rf_open(const chan_t *c);            /* 1 = a signal, with the right tone if one is set */
 void rf_sound(const chan_t *c, int on);
