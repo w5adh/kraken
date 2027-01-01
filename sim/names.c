@@ -4,6 +4,7 @@
 #include "assets.h"
 #include "ui.h"
 static chan_t c;
+void nor_read(uint32_t a, void *o, int n) { (void)a; memset(o, 255, (size_t)n); }
 int store_zones(void) { return 1; }
 const char *store_zone_name(int z) { (void)z; return "X"; }
 int store_count(int z) { (void)z; return 1; }

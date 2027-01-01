@@ -2,6 +2,7 @@
 #include "radio.h"
 #include "board.h"
 #include "rf.h"
+#include "guard.h"
 
 #define SETTLE 14                        /* ms from tuning to a trustworthy reading */
 #define TONE_WAIT 260                    /* ms to let a tone be recognized once there is a signal */
@@ -18,6 +19,7 @@ static struct {
     uint32_t t_tune, t_signal, t_start, t_end;
     uint8_t scope_at, changed, open, guest;
     int16_t strength;
+    ui_t *ui;
 } r;
 
 static void go(ui_t *u, int side, uint32_t now)
@@ -45,7 +47,7 @@ static void quiet(ui_t *u, uint32_t now)
     if (u->screen == SC_RX) u->screen = SC_HOME;
 }
 
-static int bars(int s)                   /* a rough S reading; not yet checked against a real signal */
+int ui_bars(int s)                       /* a rough S reading; not yet checked against a real signal */
 {
     int v = (s - 104) / 7;
     return v < 0 ? 0 : v > 10 ? 10 : v;
@@ -151,6 +153,7 @@ static int send(ui_t *u, uint32_t now)   /* 1 while transmitting, or while PTT i
 void radio_stop(void)
 {
     if (r.sending) rf_send_end();
+    if (guard_busy()) guard_stop(r.ui);
     r.sending = 0;
     if (r.live || r.open) rf_sound(&r.c, 0);
     r.live = r.open = 0;
@@ -160,6 +163,14 @@ void radio_stop(void)
 void radio_poll(ui_t *u, uint32_t now)
 {
     ui_tick(u, now);
+    r.ui = u;
+    if (guard_busy()) {
+        int other = u->screen == SC_TX || u->screen == SC_LOCKED || u->screen == SC_SCOPE || u->monitor || (u->tuned && u->tune_find);
+        if (other) guard_stop(u);
+        else if (guard_poll(u, now)) return;
+        r.tuned = 0;
+        if (!u->single && !u->scanning && !u->tuned && !other) { go(u, r.side ^ 1, now); return; }
+    }
     if (send(u, now)) return;
     if (u->screen == SC_START) return;
     if (u->screen == SC_SCOPE) { scope(u, now); return; }
@@ -184,11 +195,11 @@ void radio_poll(ui_t *u, uint32_t now)
 
     int open = rf_open(&r.c);
     r.strength = (int16_t)rf_strength();
-    if (u->tuned) u->meter = (uint8_t)bars(r.strength);
+    if (u->tuned) u->meter = (uint8_t)ui_bars(r.strength);
     if (r.live) {
         if (open) r.t_signal = now;
         else if (now - r.t_signal > FADE) { quiet(u, now); return; }
-        u->meter = (uint8_t)bars(r.strength);
+        u->meter = (uint8_t)ui_bars(r.strength);
         u->seconds = (uint16_t)((now - r.t_start) / 1000);
         if (u->screen == SC_HOME) { u->screen = SC_RX; u->rx_side = r.side; }
         return;
@@ -203,6 +214,7 @@ void radio_poll(ui_t *u, uint32_t now)
     if (r.c.rx_tone && (rf_read(0x0C) & 2) && now - r.t_tune < TONE_WAIT) return;
     if (now - r.t_tune < DWELL || (r.t_end && now - r.t_end < HANG)) return;
     r.t_end = 0;
+    if (guard_poll(u, now)) { r.tuned = 0; return; }
     if (u->scanning) {
         scan_on(u);
         go(u, u->active, now);

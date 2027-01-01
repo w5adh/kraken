@@ -1,6 +1,8 @@
 /* Runs the same screens and key rules in a web page. */
 #include "gfx.h"
 #include "gps.h"
+#include "atlas.h"
+#include "board.h"
 #include "ui.h"
 #define EXPORT(n) __attribute__((export_name(#n))) n
 #define ZN 10
@@ -9,7 +11,25 @@ static chan_t ch[ZN][100];
 static char zn[ZN][NAME_LEN + 1];
 static uint8_t cnt[ZN];
 static uint32_t rgba[SEEN_W * LCD_H];                /* the part the radio's frame leaves in sight */
-static char in[16];
+static char in[80];
+static uint8_t chip[300000];                          /* the map and the list, as in the memory chip */
+void nor_read(uint32_t a, void *o, int n) { uint8_t *p = o; while (n--) { *p++ = a >= ATLAS && a - ATLAS < sizeof chip ? chip[a - ATLAS] : 255; a++; } }
+uint8_t *EXPORT(atlas_in)(void) { return chip; }
+int EXPORT(atlas_size)(void) { return sizeof chip; }
+int EXPORT(atlas_ready)(void) { return atlas_open(); }
+int EXPORT(light)(void) { return ui_light(&u); }
+static uint32_t warned;
+int EXPORT(warn)(void)                                    /* a pretend warning, in the letters NOAA sends; 0 = Storm Watch is off */
+{
+    alert_t a;
+    if (!u.storm || !storm_parse(in, county, &a)) return 0;
+    a.at = warned = u.now;
+    a.issued = (uint16_t)((u.utc + (u.now - u.utc_at) / 1000) / 60 % 1440);
+    if (!ui_alert(&u, &a)) return 1;
+    u.storm_say = 1;
+    return 2;
+}
+int EXPORT(where_to)(void) { return (int)county[0]; }
 
 int store_zones(void) { return ZN; }
 const char *store_zone_name(int z) { return zn[z]; }
@@ -53,7 +73,9 @@ void EXPORT(tick)(double ms)                              /* and a pretend band:
 {
     static uint32_t last;
     uint32_t now = (uint32_t)ms;
-    ui_tick(&u, now);
+    for (int i = 0; i < 40; i++) ui_tick(&u, now);        /* the lookups go a little at a time */
+    if (u.storm) { u.wx_chan = 6; u.wx_meter = 8; }
+    if (u.storm_say == 1 && now - warned > 9000) u.storm_say = 2;
     if (now - last < 300) return;
     last = now;
     if (u.screen == SC_TUNED) {

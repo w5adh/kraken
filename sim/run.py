@@ -89,12 +89,10 @@ day = ["shot 2100 01_home",
        "key %d 30500 30560" % DOWN, "key %d 30700 30760" % MENU, "key %d 30900 30960" % DOWN, "shot 31000 06_zones",
        # choosing an empty zone does nothing
        "key %d 31100 31160" % DOWN, "key %d 31240 31300" % MENU, "key %d 31380 31440" % UP,
-       "key %d 31500 31560" % MENU, "key %d 31800 31860" % MENU, "key %d 32000 32060" % DOWN,
-       "key %d 32200 32260" % DOWN, "key %d 32400 32460" % MENU, "sig 14655000 190 0 33000 36000", "hear 34500 0",
+       "key %d 31500 31560" % MENU, "key %d 31800 31860" % MENU, *["key %d %d %d" % (DOWN, t, t + 60) for t in range(31910, 32390, 120)], "key %d 32400 32460" % MENU, "sig 14655000 190 0 33000 36000", "hear 34500 0",
        "sig 44600000 180 0 36500 38000", "hear 37500 44600000", "shot 37600 07_scan_stopped",
        # band scope around 446.000
-       "key %d 41000 41060" % BACK, "key %d 41300 41360" % MENU, "key %d 41500 41560" % DOWN,
-       "key %d 41700 41760" % DOWN, "key %d 41900 41960" % DOWN, "sig 14652000 190 0 41000 46000",
+       "key %d 41000 41060" % BACK, "key %d 41300 41360" % MENU, *["key %d %d %d" % (DOWN, t, t + 60) for t in range(41450, 42050, 120)], "sig 14652000 190 0 41000 46000",
        "sig 44600000 190 0 41000 46000",
        "key %d 42100 42160" % MENU, "hear 44000 0", "shot 44500 08_scope", "off 45000", "end 47000"]
 

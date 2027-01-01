@@ -148,7 +148,36 @@ void board_audio(int on)
     else lo(SPEAKER);
 }
 
-void board_backlight(int on) { if (on) hi(LIGHT); else lo(LIGHT); }
+
+/* The backlight's pin can only be switched, so to dim it a timer has it switched 20,000 times a second, on for two tenths of the
+ * time. The timer moves the next step from this list to the port by itself, so nothing else the radio does can make it flicker.
+ * Both processors have this timer, and the channel it uses, at the same addresses. */
+#define TIMER 0x40000400u                                 /* TIM3: its update uses channel 3 of the copier */
+#define COPIER 0x40020000u
+void board_backlight(int how)
+{
+    static uint32_t step[10];
+    static uint8_t made;
+    REG(TIMER + 0x00) = 0;
+    if (made) REG(COPIER + 0x30) = 0;
+    if (how != LIGHT_DIM) { if (how) hi(LIGHT); else lo(LIGHT); return; }
+    if (!made) {
+        for (int i = 0; i < 10; i++) step[i] = 1u << ((LIGHT & 15) + (i < 2 ? 0 : 16));       /* high half of the register clears */
+        REG(0x40021014) |= 1;                             /* the copier's clock */
+        REG(0x4002101C) |= 2;                             /* the timer's clock */
+        made = 1;
+    }
+    REG(COPIER + 0x38) = P->base[A] + P->set;
+    REG(COPIER + 0x3C) = (uint32_t)(uintptr_t)step;
+    REG(COPIER + 0x34) = 10;
+    REG(COPIER + 0x30) = 0x0AB1;                          /* words, around and around, memory to port */
+    REG(TIMER + 0x28) = board_mhz() / 2 - 1;              /* half a microsecond a count */
+    REG(TIMER + 0x2C) = 9;                                /* ten counts a step */
+    REG(TIMER + 0x0C) = 0x0100;
+    REG(TIMER + 0x14) = 1;
+    REG(TIMER + 0x00) = 1;
+}
+
 int board_ptt(void) { return !in(PTT); }
 int board_switched_off(void) { return in(P->switch_off); }
 
@@ -497,6 +526,7 @@ void nor_read(uint32_t a, void *out, int n)
 int nor_may_write(uint32_t a, int n)
 {
     uint32_t e = a + (uint32_t)n;
+    if (n > 0 && a >= 0x14C000 && e <= 0x1FF000) return 1;              /* the maps and lists from the website */
     return n > 0 && (e <= 0x8000 || (a >= 0xA000 && e <= 0xB000) || (a >= 0xC000 && e <= 0xE000));
 }
 

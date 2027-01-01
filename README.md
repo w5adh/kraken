@@ -4,9 +4,9 @@ New firmware for the Baofeng UV-17 Pro GPS, with a browser installer, a codeplug
 
 **Site:** <https://w5adh.github.io/kraken/>
 
-**Kraken is in its first tests on one real UV-17 Pro GPS** (original firmware 1.03, Cortex-M4). There it starts, draws its screens and answers its keys. Everything else below was checked in a simulator only.
+**Kraken has been used on the air on one real UV-17 Pro GPS** (original firmware 1.03, Cortex-M4): its owner has received and transmitted through an FM repeater with it. Power and audio have not been measured. Storm Watch has only been checked in a simulator, never against a real warning, so never make it your only one.
 
-Works in the simulator: receive, dual watch, missed calls, scan, band scope, transmit, GPS, a clock, zones, saved settings, listen-only locks, programming over the cable. Not built: FM broadcast, typing in a frequency.
+Built: Storm Watch, Near me, a screen timer, receive, dual watch, missed calls, scan, band scope, transmit, GPS, a clock, zones, saved settings, listen-only locks, programming over the cable. Not built: FM broadcast, typing in a frequency.
 
 ## What is here
 
@@ -19,6 +19,8 @@ Works in the simulator: receive, dual watch, missed calls, scan, band scope, tra
 | `src/gps.c` | Reads the GPS receiver's messages |
 | `src/link.c` | The programming cable, in the same language as Baofeng's firmware |
 | `src/radio.c` | Dual watch, scan, calls and the band scope |
+| `src/guard.c`, `src/storm.c` | Storm Watch: when to listen to NOAA, and reading its SAME codes |
+| `src/atlas.c`, `src/angle.c` | The county and the closest repeaters from the map in the memory chip, in whole numbers |
 | `src/store_radio.c` | Reads the channels Baofeng's software put in the radio |
 | `src/store_demo.c` | Sample channels for the key test |
 | `src/assets.c` | Fonts, artwork and the ten color schemes, made by `tools/make_assets.py` |
@@ -34,6 +36,10 @@ Works in the simulator: receive, dual watch, missed calls, scan, band scope, tra
 | `sim/scope.py` | The band scope: still with only noise, right about whose signal it is |
 | `sim/tune.py` | Tuning to a signal from the band scope, and back |
 | `sim/quick.py` | Everything in the quick menu, and a weak UHF call |
+| `sim/lookup.c` | Counties, distances, and weather codes in every bit order, against known answers |
+| `sim/storm.py` | Simulated NOAA warnings: for this county, for another, unreadable, a test, during a call |
+| `sim/near.py` | The map over the cable, then finding, tuning and keying the closest repeater |
+| `sim/light.py` | Dimming, going dark, and what wakes the screen |
 | `sim/side.py` | The side keys, single watch, and that nothing is drawn under the radio's frame |
 | `sim/missed.py` | Leaves the simulated radio alone through some calls and checks the missed calls list |
 | `site/` | Builds the website into `docs/`; see `site/README.md` |
@@ -60,6 +66,8 @@ Needs `clang`, `lld`, `llvm-objcopy` and `gcc`.
 The processor check cannot tell a UV-17 Pro GPS from a different radio with the same processor, such as a UV-32. The page checks the radio's model first.
 
 ## Credits
+
+County outlines: US Census Bureau, through [us-atlas](https://github.com/topojson/us-atlas) and [us-counties-10m-topojson](https://github.com/growella/us-counties-10m-topojson) (ISC licence). The Places page gets repeaters from [Hearham.com](https://hearham.com/repeaters) in the visitor's own browser; none are stored here.
 
 Pin and register facts were read from Baofeng firmware files; no Baofeng code is included. Lettering is Barlow Semi Condensed, SIL Open Font License 1.1.
 

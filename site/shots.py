@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Pictures of Kraken's screens, drawn by the firmware's own screen code: static/img/*.png. Needs Playwright and Chrome."""
-import base64, json, os
+import base64, json, os, subprocess
 from playwright.sync_api import sync_playwright
 
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 wasm = base64.b64encode(open("../build/kraken.wasm", "rb").read()).decode()
 sample = json.load(open("sample.json"))
-JS = r"""async ([w, sample, theme, steps]) => {
+atlas = base64.b64encode(subprocess.run(["node", "-e", "const a=require('./atlas.js');process.stdout.write(a.packAtlas({counties:require('fs').readFileSync('data/counties.bin'),reps:require('./sample-repeaters.json').map(a.repeater)}).data)"], capture_output=True, check=True).stdout).decode()
+JS = r"""async ([w, sample, theme, steps, atlas]) => {
   const {instance:{exports:x}} = await WebAssembly.instantiate(Uint8Array.from(atob(w), c => c.charCodeAt(0)), {});
+  new Uint8Array(x.memory.buffer, x.atlas_in(), 300000).set(Uint8Array.from(atob(atlas), c => c.charCodeAt(0))); x.atlas_ready();
+  const warn = s => { const m = new Uint8Array(x.memory.buffer, x.text_in(), 80); m.fill(0); [...s].forEach((c, i) => m[i] = c.charCodeAt(0)); x.warn(); };
   const text = s => { const m = new Uint8Array(x.memory.buffer, x.text_in(), 16); m.fill(0); [...s].forEach((c, i) => m[i] = c.charCodeAt(0)); };
   sample.forEach(([z, l], i) => { text(z); x.add_zone(i); l.forEach(([n, rx, tx, t, f]) => { text(n); x.add_chan(i, rx, tx, t, f || 0); }); });
   for (let i = sample.length; i < 10; i++) { text('ZONE ' + (i + 1)); x.add_zone(i); }
@@ -16,9 +19,10 @@ JS = r"""async ([w, sample, theme, steps]) => {
   const sky = () => { say('GNGGA,002400.000,3906.0000,N,09434.8000,W,1,11,0.9,277.0,M,-28.0,M,,'); say('GNRMC,002400.000,A,3906.0000,N,09434.8000,W,14.0,45.0,010127,,,A'); x.tick(9e6 + 1000); };
   const key = { sk2: 8, star: 9, n1: 10, n4: 13, menu: 2, up: 0, down: 1, back: 3, ab: 4, talk: 5};
   if (steps[0] !== 'start') {
+    x.tick(9e6 - 500);                                     /* the same moment as below, or the screen would have gone dark */
     x.press(3);
-    if (theme) { for (const k of [2, 1, 1, 1, 1, 1, 1, 1, 2]) x.press(k); for (let i = 0; i < theme; i++) x.press(1); x.press(2); x.press(3); }
-    for (const s of steps) { if (s === 'sweep') { for (let i = 0; i < 60; i++) x.tick(9e6 + i * 650); } else if (s === 'sky') { x.tick(9e6); sky(); } else if (typeof s === 'number') x.seconds(s); else if (s === 'gone') { x.tick(9e6); x.miss(0, 0, 7e5, 3); x.miss(1, 1, 5e5, 1); x.miss(0, 1, 1.3e5, 2); sky(); } else if (s.startsWith('rx')) x.receive(1, +s.slice(2)); else x.press(key[s]); }
+    if (theme) { for (const k of [2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2]) x.press(k); for (let i = 0; i < theme; i++) x.press(1); x.press(2); x.press(3); }
+    for (const s of steps) { if (s === 'sweep') { for (let i = 0; i < 60; i++) x.tick(9e6 + i * 650); } else if (s === 'sky') { x.tick(9e6); sky(); for (let i = 0; i < 40; i++) x.tick(9e6 + 1000); } else if (typeof s === 'number') x.seconds(s); else if (s === 'gone') { x.tick(9e6); x.miss(0, 0, 7e5, 3); x.miss(1, 1, 5e5, 1); x.miss(0, 1, 1.3e5, 2); sky(); } else if (s === 'test') warn('ZCZC-WXR-RWT-029095+0100-0010000-KEAX/NWS-'); else if (s === 'tornado') warn('ZCZC-WXR-TOR-029095+0045-0010000-KEAX/NWS-'); else if (s.startsWith('rx')) x.receive(1, +s.slice(2)); else x.press(key[s]); }
   }
   const c = document.createElement('canvas'); c.width = 480; c.height = 384;
   const d = document.createElement('canvas'); d.width = 148; d.height = 128;
@@ -28,13 +32,14 @@ JS = r"""async ([w, sample, theme, steps]) => {
 }"""
 D = "down"
 SHOTS = {"startup": (0, ["start"]), "home": (0, []), "receiving": (0, ["rx8", 12]), "transmitting": (0, ["talk", 4]), "listen": (0, ["up", "up", "talk"]),
-         "menu": (0, ["menu"]), "channels": (0, ["menu", "menu"]), "zones": (0, ["menu", D, "menu"]), "missed": (0, ["gone", "menu", D, D, D, D, "menu"]), "missed-home": (0, ["gone"]), "quick": (0, ["star", "n4", "n4", "n1"]), "single": (0, ["sk2"]), "gps": (0, ["sky", "menu", D, D, D, D, D, "menu"]), "clock": (0, ["sky", "menu", D, D, D, D, D, D, "menu"]),
-         "tuned": (0, ["back", "menu", D, D, D, "menu", "sweep", "menu", "sweep"]), "scope": (0, ["back", "menu", D, D, D, "menu", "sweep"])}
+         "menu": (0, ["menu"]), "channels": (0, ["menu", "menu"]), "zones": (0, ["menu", D, "menu"]), "missed": (0, ["gone", "menu"] + [D] * 6 + ["menu"]), "missed-home": (0, ["gone"]), "quick": (0, ["star", "n4", "n4", "n1"]), "single": (0, ["sk2"]), "gps": (0, ["sky", "menu"] + [D] * 7 + ["menu"]), "clock": (0, ["sky", "menu"] + [D] * 8 + ["menu"]),
+         "tuned": (0, ["back", "menu"] + [D] * 5 + ["menu", "sweep", "menu", "sweep"]), "scope": (0, ["back", "menu"] + [D] * 5 + ["menu", "sweep"]),
+         "near": (0, ["sky", "menu", D, D, "menu", "sky"]), "storm": (0, ["sky", "menu", D, D, D, "menu", "menu", "sky", "test"]), "alert": (0, ["sky", "menu", D, D, D, "menu", "menu", "sky", "tornado"]), "screen": (0, ["menu"] + [D] * 9 + ["menu"])}
 NAMES = ["abyss", "blood-tide", "kelp", "treasure", "deep-violet", "ice", "sandbar", "ink", "night-watch", "daylight"]
 SHOTS.update({"color-" + n: (i, [[], ["rx7", 9], ["menu"]][i % 3]) for i, n in enumerate(NAMES)})
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path=os.environ.get("CHROME", "/usr/bin/google-chrome"), args=["--no-sandbox"])
     p = b.new_page()
     for name, (theme, steps) in SHOTS.items():
-        open("static/img/%s.png" % name, "wb").write(base64.b64decode(p.evaluate(JS, [wasm, sample, theme, steps])))
+        open("static/img/%s.png" % name, "wb").write(base64.b64decode(p.evaluate(JS, [wasm, sample, theme, steps, atlas])))
 print(len(SHOTS), "screens")

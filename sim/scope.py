@@ -6,7 +6,7 @@ sys.argv = ["run.py"]
 r = runpy.run_path("sim/run.py", run_name="helpers")
 MENU, UP, DOWN, BACK = r["MENU"], r["UP"], r["DOWN"], r["BACK"]
 press = lambda k, t: "key %d %d %d" % (k, t, t + 60)
-day = [press(MENU, 3000), press(DOWN, 3200), press(DOWN, 3400), press(DOWN, 3600), press(MENU, 3800),      # around 146.715
+day = [press(MENU, 3000), *[press(DOWN, t) for t in range(3150, 3750, 120)], press(MENU, 3800),      # around 146.715
        *["shot %d sc_idle%d" % (7000 + i * 700, i) for i in range(8)],
        "sig 14652000 170 0 14000 20000", *["shot %d sc_zone%d" % (18000 + i * 400, i) for i in range(4)],     # 2M CALLING, saved in the other zone
        "shot 26000 sc_gone", "sig 14729000 170 0 27000 33000", "shot 32000 sc_freq", "end 34000"]              # and one that isn't saved

@@ -9,6 +9,7 @@
 #include "store.h"
 #include "board.h"
 #include "rf.h"
+#include "angle.h"
 #include "ui.h"
 
 static uint32_t used[32], locked[32];
@@ -153,9 +154,10 @@ uint32_t store_baofeng(uint32_t a)
 #define LINES 25
 
 typedef struct {
-    uint8_t mark, theme, active, zone[2], chan[2], gps_off, tz, h24, single, squelch, spare[4];          /* tz: one more than the row; 0 = never chosen */
+    uint8_t mark, theme, active, zone[2], chan[2], gps_off, tz, h24, single, squelch, storm, wx_flip, light, wake;         /* light: when to dim and when to go dark, one more than each row */          /* tz: one more than the row; 0 = never chosen */
     uint32_t locked[32];
-    uint32_t check[4];
+    uint32_t check[2];
+    int32_t lat, lon;                                     /* the last place GPS gave, to about ten miles */
 } line_t;
 
 static line_t kept;
@@ -165,7 +167,7 @@ static uint32_t sum(const line_t *l)
 {
     const uint8_t *p = (const uint8_t *)l;
     uint32_t v = 0x4B52414B;
-    for (unsigned i = 0; i < sizeof *l - sizeof l->check; i++) v = (v << 5 | v >> 27) ^ p[i];
+    for (unsigned i = 0; i < sizeof *l - 16; i++) v = (v << 5 | v >> 27) ^ p[i];
     return v;
 }
 
@@ -198,6 +200,12 @@ void store_recall(ui_t *u)
     u->gps_off = kept.gps_off == 1;
     u->h24 = kept.h24 == 1;
     u->single = kept.single == 1;
+    if (kept.storm < 3) u->storm = kept.storm;
+    if ((kept.light & 15) && (kept.light & 15) <= DIM_N) u->dim = (uint8_t)((kept.light & 15) - 1);
+    if (kept.light >> 4 && kept.light >> 4 <= DARK_N) u->dark = (uint8_t)((kept.light >> 4) - 1);
+    if (kept.wake == 1 || kept.wake == 2) u->wake = (uint8_t)(kept.wake - 1);
+    if (kept.wx_flip < 3) u->wx_flip = kept.wx_flip;
+    if (kept.lat || kept.lon) { u->lat = kept.lat; u->lon = kept.lon; u->placed = 1; }
     if (kept.squelch && kept.squelch < 10) u->squelch = kept.squelch;
     if (kept.tz && kept.tz <= ZONES_TIME) u->tz = (uint8_t)(kept.tz - 1);
     if (kept.active < 2) u->active = kept.active;
@@ -221,6 +229,13 @@ void store_keep(const ui_t *u)
     l.h24 = u->h24;
     l.single = u->single;
     l.squelch = u->squelch;
+    l.storm = u->storm;
+    l.wx_flip = u->wx_flip;
+    l.light = (uint8_t)((u->dim + 1) | (u->dark + 1) << 4);
+    l.wake = (uint8_t)(u->wake + 1);
+    l.lat = kept.lat;
+    l.lon = kept.lon;
+    if (u->placed && ((!l.lat && !l.lon) || apart(l.lat, l.lon, u->lat, u->lon, 0) > 100)) { l.lat = u->lat; l.lon = u->lon; }
     for (int i = 0; i < 2; i++) { l.zone[i] = u->zone[i]; l.chan[i] = u->chan[i]; }
     for (int i = 0; i < 32; i++) l.locked[i] = locked[i];
     l.check[0] = sum(&l);

@@ -8,6 +8,7 @@
 #include "gps.h"
 #define MUST(x) do { if (!(x)) { printf("FAILED line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 
+void nor_read(uint32_t a, void *o, int n) { (void)a; memset(o, 255, (size_t)n); }
 int store_zones(void) { return 1; }
 const char *store_zone_name(int z) { (void)z; return "Z"; }
 int store_count(int z) { (void)z; return 1; }

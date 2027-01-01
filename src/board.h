@@ -15,7 +15,8 @@ void board_lamp(int on);
 int board_battery(void);                 /* a new reading in millivolts, or 0 when there is none yet; never waits for one */
 void board_torch(int on);                /* the flashlight */                 /* the red transmit lamp */
 void board_audio(int on);                /* speaker amplifier, fed from the radio chip */
-void board_backlight(int on);
+enum { LIGHT_OFF, LIGHT_DIM, LIGHT_ON };
+void board_backlight(int how);
 int board_ptt(void);
 int board_switched_off(void);            /* the volume knob has been clicked off */
 void board_power_cut(void);              /* lets go of the supply */

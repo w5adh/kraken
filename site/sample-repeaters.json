@@ -1,0 +1,82 @@
+[
+ {
+  "call": "N0ABC",
+  "town": "Olathe",
+  "lat": 38.88,
+  "lon": -94.82,
+  "rx": 146820000,
+  "tx": 146220000,
+  "tone": "151.4",
+  "rtone": ""
+ },
+ {
+  "call": "W0XYZ",
+  "town": "Liberty",
+  "lat": 39.25,
+  "lon": -94.42,
+  "rx": 145430000,
+  "tx": 144830000,
+  "tone": "107.2",
+  "rtone": ""
+ },
+ {
+  "call": "K0EFG",
+  "town": "Lawrence",
+  "lat": 38.97,
+  "lon": -95.24,
+  "rx": 444900000,
+  "tx": 449900000,
+  "tone": "88.5",
+  "rtone": ""
+ },
+ {
+  "call": "W0HIJ",
+  "town": "Independence",
+  "lat": 39.09,
+  "lon": -94.42,
+  "rx": 147330000,
+  "tx": 147930000,
+  "tone": "88.5",
+  "rtone": ""
+ },
+ {
+  "call": "N0KLM",
+  "town": "St Joseph",
+  "lat": 39.77,
+  "lon": -94.85,
+  "rx": 146850000,
+  "tx": 146250000,
+  "tone": "100.0",
+  "rtone": ""
+ },
+ {
+  "call": "K0NOP",
+  "town": "Sedalia",
+  "lat": 38.7,
+  "lon": -93.23,
+  "rx": 147030000,
+  "tx": 147630000,
+  "tone": "179.9",
+  "rtone": ""
+ },
+ {
+  "call": "W0QRS",
+  "town": "Topeka",
+  "lat": 39.05,
+  "lon": -95.68,
+  "rx": 146670000,
+  "tx": 146070000,
+  "tone": "88.5",
+  "rtone": ""
+ },
+ {
+  "call": "K0TUV",
+  "town": "Blue Springs",
+  "lat": 39.02,
+  "lon": -94.28,
+  "rx": 147015000,
+  "tx": 147615000,
+  "tone": "",
+  "rtone": ""
+ }
+]

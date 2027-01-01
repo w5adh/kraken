@@ -3,7 +3,7 @@
 let plug = null;
 const read = () => { try { plug = unpack(JSON.parse(localStorage.getItem("kraken-draft"))); } catch (e) { plug = null; } return plug; };
 /* ---- the emulator: Kraken's own screen and key code ---- */
-const names = ["Startup", "Home", "Receiving", "Transmitting", "Listen only", "Menu", "Channels", "Zones", "Band scope", "GPS", "Colors", "About", "Missed calls", "Clock", "Quick menu", "Tuned in"];
+const names = ["Startup", "Home", "Receiving", "Transmitting", "Listen only", "Menu", "Channels", "Zones", "Band scope", "GPS", "Colors", "About", "Missed calls", "Clock", "Quick menu", "Tuned in", "Near me", "Storm Watch", "Weather warning", "Screen"];
 let fill = null;
 $("pad").append(..."1 2 3 4 5 6 7 8 9 * 0 #".split(" ").map(t => { const k = { 1: 10, 2: 11, 3: 12, 4: 13, 5: 14, 6: 15, 8: 1, "*": 9, 0: 4 }[t]; return el("button", { ...(k === undefined ? { disabled: true } : { "data-k": k }), "aria-label": t === "*" ? "Star" : t === "#" ? "Pound" : t }, t); }));
 $("eMine").onclick = () => fill && fill(true);
@@ -11,6 +11,11 @@ $("eDemo").onclick = () => fill && fill(false);
 WebAssembly.instantiate(b64(KRAKEN.screen), {}).then(({ instance: { exports: x } }) => {
   const text = s => { const m = new Uint8Array(x.memory.buffer, x.text_in(), 16); m.fill(0); [...s].slice(0, 12).forEach((c, i) => { m[i] = c.charCodeAt(0) & 127; }); };
   const screens = [...document.querySelectorAll(".lcd")].map(c => c.getContext("2d"));
+  /* the real county map, and made-up repeaters around the sample position */
+  fetch("../static/data/counties.bin").then(r => r.arrayBuffer()).then(b => {
+    const a = packAtlas({ counties: new Uint8Array(b), reps: KRAKEN.sampleReps.map(repeater) }).data;
+    if (a.length <= x.atlas_size()) { new Uint8Array(x.memory.buffer, x.atlas_in(), a.length).set(a); x.atlas_ready(); }
+  }).catch(e => log("map: " + e.message));
   let t0 = Date.now(), calling = false, held = false, last = -1;
   /* Once a second, what a GPS receiver would send: the real time, and a sample position. */
   let sunny = true, sent = 0;
@@ -30,6 +35,7 @@ WebAssembly.instantiate(b64(KRAKEN.screen), {}).then(({ instance: { exports: x }
     if (calling && w !== 2) call(false);
     const img = new ImageData(new Uint8ClampedArray(x.memory.buffer, x.draw(), 148 * 128 * 4), 148, 128);
     for (const c of screens) c.putImageData(img, 0, 0);
+    $("lcd").style.filter = ["brightness(0)", "brightness(.35)", ""][x.light()];
     if (w !== last) { last = w; $("lcd").setAttribute("aria-label", "Kraken, " + names[w] + " screen"); }
   };
   const call = on => {
@@ -71,6 +77,13 @@ WebAssembly.instantiate(b64(KRAKEN.screen), {}).then(({ instance: { exports: x }
     const all = []; for (let z = 0; z < 10; z++) for (let c = 0; c < Math.min(x.count(z), 4); c++) all.push([z, c]);
     for (let i = 0; i < 3 && all.length; i++) { const [[z, c]] = all.splice(Math.floor(Math.random() * all.length), 1); x.miss(z, c, 0, 1 + Math.floor(Math.random() * 3)); }
     paint(); say("me", "Open Menu, then Missed calls, to see them.", "ok");
+  };
+  $("wx").onclick = () => {
+    if (calling) call(false);
+    for (let i = 0; i < 5 && x.where() !== 1; i++) x.press(3);
+    const say = () => { const s = "ZCZC-WXR-TOR-0" + (String(x.where_to()).padStart(5, "0")) + "+0045-0010000-KEAX/NWS-", m = new Uint8Array(x.memory.buffer, x.text_in(), 80); m.fill(0); [...s].forEach((c, i) => { m[i] = c.charCodeAt(0); }); return x.warn(); };
+    if (!say()) { x.press(2); x.press(1); x.press(1); x.press(1); x.press(2); x.press(2); x.press(3); x.press(3); say(); }      /* switch Storm Watch on first */
+    paint();
   };
   $("sig").oninput = () => { if (calling) x.receive(1, +$("sig").value); paint(); };
   if (location.hash !== "#mine" || !fill(true)) { const said = $("me").textContent; fill(false); if (said) say("me", said, "bad"); }

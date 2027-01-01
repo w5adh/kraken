@@ -2,6 +2,7 @@
 #include "board.h"
 #include "gfx.h"
 #include "store.h"
+#include "atlas.h"
 
 static const char hello[] = "PROGRAMCOLORPROU";
 static uint8_t in[70], have, on, wrote;
@@ -30,6 +31,18 @@ static void scramble(uint8_t *p)
         uint8_t k = (uint8_t)"CO 7"[i & 3];
         if (k != ' ' && p[i] && p[i] != 0xFF && p[i] != k && p[i] != (k ^ 0xFF)) p[i] ^= k;
     }
+}
+
+static int put(uint32_t a, const uint8_t *p)
+{
+    if (sector != (a & ~0xFFFu)) {
+        if (!flush()) return 0;
+        sector = a & ~0xFFFu;
+        nor_read(sector, BUF, 4096);
+    }
+    for (uint32_t i = 0; i < 64; i++)
+        if (BUF[(a & 0xFFF) + i] != p[i]) { BUF[(a & 0xFFF) + i] = p[i]; dirty = wrote = 1; }
+    return 1;
 }
 
 static int command(void)                 /* 0 = more to come, else how many bytes were used up */
@@ -66,14 +79,24 @@ static int command(void)                 /* 0 = more to come, else how many byte
         if (have < 68) return 0;
         if (a == 0x8000 || a == 0x9000) { board_send(&ack, 1); return 68; }      /* Baofeng's settings: taken, not kept */
         if ((a & 63) || !nor_may_write(a, 64)) return 68;            /* no answer: refused */
-        if (sector != (a & ~0xFFFu)) {
-            if (!flush()) return 68;
-            sector = a & ~0xFFFu;
-            nor_read(sector, BUF, 4096);
-        }
         scramble(in + 4);
-        for (uint32_t i = 0; i < 64; i++)
-            if (BUF[(a & 0xFFF) + i] != in[4 + i]) { BUF[(a & 0xFFF) + i] = in[4 + i]; dirty = wrote = 1; }
+        if (!put(a, in + 4)) return 68;
+        board_send(&ack, 1);
+        return 68;
+    case 'X':                            /* Kraken's own: the maps and lists, with a three-byte address */
+    case 'Y':
+        if (have < 4) return 0;
+        a = a << 8 | in[3];
+        if ((a & 63) || a < ATLAS || a >= ATLAS_END) return in[0] == 'X' ? have < 68 ? 0 : 68 : 4;
+        if (in[0] == 'Y') {
+            if (!flush()) return 4;
+            for (int i = 0; i < 4; i++) out[i] = in[i];
+            nor_read(a, out + 4, 64);
+            board_send(out, 68);
+            return 4;
+        }
+        if (have < 68) return 0;
+        if (!put(a, in + 4)) return 68;
         board_send(&ack, 1);
         return 68;
     default:

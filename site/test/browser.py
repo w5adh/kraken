@@ -34,7 +34,7 @@ function got(bytes){
         R.flash.fill(255,0x1000+i*1024,0x1000+Math.min(i+2,120)*1024);R.flash.set(p,0x1000+i*1024);expect++;
         if(R.lose&&i===R.lose){R.lose=0;continue}
         send(frame(3,6))}
-      else if(f[1]===0x45){const s=Array.from(R.flash.subarray(0x1000,0x1000+70000),b=>String.fromCharCode(b)).join('');R.kind=s.includes('KRAKEN BACKUP 1')?'backup':s.includes('KRAKEN 0.9.1 board')?'kraken':'rebuilt';R.run=R.kind;R.window=performance.now()+260}
+      else if(f[1]===0x45){const s=Array.from(R.flash.subarray(0x1000,0x1000+70000),b=>String.fromCharCode(b)).join('');R.kind=s.includes('KRAKEN BACKUP 1')?'backup':s.includes('KRAKEN 0.10.0 board')?'kraken':'rebuilt';R.run=R.kind;R.window=performance.now()+260}
       continue}
     if(loader&&R.run==='loader'){q.shift();continue}
     if(R.run==='backup'){if(q[0]!==0x4B){q.shift();continue}if(q.length<6)return;const f=q.splice(0,6),a=f[2]|f[3]<<8|f[4]<<16,c=f[1];
@@ -42,13 +42,14 @@ function got(bytes){
       let d;if(c===105)d=[...new TextEncoder().encode('KRAKEN BACKUP 1\0'),0x41,0xC2,0x0F,0x41,0x20,0x40,0x15,0];else d=[...(c===102?R.flash:R.nor).subarray(a,a+256)];
       if(R.flaky&&c===115&&a===0x300)d[5]^=Math.random()*255|1;
       const b=[c,f[2],f[3],f[4],...d],k=cr(b);send([0x4B,0x44,...b,k>>8,k&255]);continue}
-    if(R.run==='kraken'&&q[0]===63){q.shift();send(new TextEncoder().encode('KRAKEN 0.9.1 board M4 mhz 96 channels 3 screen 1 chip 0 0 key 0\r\n'));continue}
+    if(R.run==='kraken'&&q[0]===63){q.shift();const at=0x14C000,have=String.fromCharCode(...R.nor.subarray(at,at+8))==='KRAKATL1'?R.nor[at+16]|R.nor[at+17]<<8:0;send(new TextEncoder().encode('KRAKEN 0.10.0 board M4 mhz 96 channels 3 screen 1 chip 0 0 key 0 mv 7900 atlas '+have+' 9861 wx 0\r\n'));continue}
     if(R.run!=='stock'&&R.run!=='kraken'){q.shift();continue}
     if(q[0]===80){if(q.length<16)return;const s=String.fromCharCode(...q.splice(0,16));if(s==='PROGRAMCOLORPROU')send([6]);continue}
     if(q[0]===70){q.shift();send(new Uint8Array(16).fill(1));continue}
     if(q[0]===77){q.shift();send(new TextEncoder().encode(R.model));continue}
     if(q[0]===83){if(q.length<25)return;q.splice(0,25);send([6]);continue}
     if(q[0]===82){if(q.length<4)return;const f=q.splice(0,4),a=f[1]<<8|f[2];let d=[...R.nor.subarray(a,a+64)];send([...f,...(a>=0xF000?d:ci(d))]);continue}
+    if(q[0]===0x58){if(q.length<68)return;const f=q.splice(0,68),a=f[1]<<16|f[2]<<8|f[3];if(a<0x14C000||a>=0x1FF000)throw Error('wrote outside the free part');R.sent=(R.sent||0)+1;if(R.miss&&R.sent===R.miss)continue;R.nor.set(f.slice(4),a);send([6]);continue}
     if(q[0]===87){if(q.length<68)return;const f=q.splice(0,68),a=f[1]<<8|f[2];if(a>=0xE000)throw Error('wrote calibration');R.writes.push(a);R.nor.set(ci(f.slice(4)),a);send([6]);continue}
     q.shift()}
 }
@@ -115,7 +116,7 @@ with sync_playwright() as pw:
     p = start(b, at="index.html")
     p.wait_for_selector("#count:not([hidden])")
     assert p.inner_text("#count") == "3 installs so far: 2 UV-17 Pro GPS, 1 uv-32", p.inner_text("#count")
-    assert "v0.9.1" in p.inner_text(".rel") and "2026" in p.inner_text(".rel")
+    assert "v0.10.0" in p.inner_text(".rel") and "2026" in p.inner_text(".rel")
     p.evaluate("document.querySelectorAll('img').forEach(i=>i.loading='eager')"); p.wait_for_load_state("networkidle")
     assert p.evaluate("[...document.images].every(i=>i.naturalWidth>0)"), "a picture is missing"
     links = p.evaluate("[...new Set([...document.querySelectorAll('a[href]')].map(a=>a.href.split('#')[0]).filter(h=>h.startsWith(location.origin)))]")
@@ -150,7 +151,7 @@ with sync_playwright() as pw:
     p.evaluate("R.lose=20;R.fail=40")
     p.click("#bIns"); said(p, "m4", "found 3 channels", 90000)
     assert flash(p)[0x1000:0x1000 + len(kraken)] == kraken
-    assert ["POST", "/hit?model=uv17progps&version=0.9.1"] in p.evaluate("R.hits")
+    assert ["POST", "/hit?model=uv17progps&version=0.10.0"] in p.evaluate("R.hits")
     p.wait_for_function("!s4.inert"); p.click("#bIns"); p.wait_for_timeout(500); said(p, "m4", "found 3 channels", 90000)
     p.wait_for_function("R.hits.filter(h=>h[0]==='POST').length===2")
     assert p.evaluate("R.hits.filter(h=>h[0]==='POST')[1][1]").endswith("&update=1")
@@ -197,17 +198,21 @@ with sync_playwright() as pw:
     p.wait_for_function("lcd.getAttribute('aria-label').includes('Home')")
     p.screenshot(path="/tmp/site4.png")
     p.click("#rx"); assert "Receiving" in label(); p.click("#rx"); assert "Home" in label()
-    h = shot(); p.click(".top button:nth-child(4)"); assert shot() != h and "Home" in label(); p.click(".top button:nth-child(4)"); p.click("#gone"); p.click(".top button:nth-child(1)"); [p.click(".top button:nth-child(3)") for _ in range(4)]; p.click(".top button:nth-child(1)"); assert "Missed" in label(), label(); p.screenshot(path="/tmp/emu.png"); p.click(".top button:nth-child(1)"); assert "Home" in label()
+    h = shot(); p.click(".top button:nth-child(4)"); assert shot() != h and "Home" in label(); p.click(".top button:nth-child(4)"); p.evaluate("Math.random=()=>0"); p.click("#gone"); p.click(".top button:nth-child(1)"); [p.click(".top button:nth-child(3)") for _ in range(6)]; p.click(".top button:nth-child(1)"); assert "Missed" in label(), label(); p.screenshot(path="/tmp/emu.png"); p.click(".top button:nth-child(1)"); assert "Home" in label()
     for _ in range(1): p.click(".top button:nth-child(1)")
-    for _ in range(5): p.click(".top button:nth-child(3)")
+    for _ in range(7): p.click(".top button:nth-child(3)")
     p.click(".top button:nth-child(1)"); assert "GPS" in label(), label(); g = shot(); p.click("#sky"); p.wait_for_timeout(1500); assert shot() != g; p.click("#sky")
     p.click(".top button:nth-child(4)"); p.click(".top button:nth-child(3)"); p.click(".top button:nth-child(1)"); assert "Clock" in label(), label(); p.click(".top button:nth-child(4)"); p.click(".top button:nth-child(4)"); assert "Home" in label()
+    p.click("#eDemo")                                     # the missed call may have been in a zone with one channel
     h = shot(); p.click("#pad button:nth-child(2)"); assert shot() != h
     p.click(".top button:nth-child(1)"); assert "Menu" in label(); p.keyboard.press("Escape"); assert "Home" in label()
     h = shot(); p.click("[data-k='8']"); assert shot() != h; p.click("[data-k='8']"); p.click("[data-k='7']"); assert "Home" in label(); p.click("[data-k='7']")
     p.click("#pad button:nth-child(10)"); assert "Quick" in label(), label(); h = shot(); p.click("#pad button:nth-child(1)"); assert shot() != h; p.click(".top button:nth-child(4)"); assert "Home" in label()
-    p.click(".top button:nth-child(1)"); [p.click(".top button:nth-child(3)") for _ in range(3)]; p.click(".top button:nth-child(1)"); assert "Band scope" in label(), label()
+    p.click(".top button:nth-child(1)"); [p.click(".top button:nth-child(3)") for _ in range(5)]; p.click(".top button:nth-child(1)"); assert "Band scope" in label(), label()
     p.wait_for_timeout(1500); p.click(".top button:nth-child(1)"); assert "Tuned" in label(), label(); p.click(".top button:nth-child(4)"); assert "Band scope" in label(); [p.click(".top button:nth-child(4)") for _ in range(2)]; assert "Home" in label()
+    p.click(".top button:nth-child(1)"); [p.click(".top button:nth-child(3)") for _ in range(2)]; p.wait_for_timeout(1500); p.click(".top button:nth-child(1)"); assert "Near me" in label(), label()
+    h = shot(); p.click(".top button:nth-child(3)"); assert shot() != h; p.click(".top button:nth-child(1)"); assert "Tuned" in label(); [p.click(".top button:nth-child(4)") for _ in range(3)]; assert "Home" in label(), label()
+    p.click("#wx"); assert "Weather warning" in label(), label(); p.screenshot(path="/tmp/wx.png"); p.click(".top button:nth-child(4)"); p.click(".top button:nth-child(4)"); assert "Home" in label(), label()
     p.click("#eDemo")
     b1 = p.locator("#ptt").bounding_box(); p.mouse.move(b1["x"] + 20, b1["y"] + 20); p.mouse.down(); assert "Transmitting" in label(); p.mouse.up(); assert "Home" in label()
     for _ in range(2): p.click(".top button:nth-child(2)")
@@ -237,8 +242,25 @@ with sync_playwright() as pw:
     assert flash(p)[0x1000:0x1000 + len(whole)] == whole
     assert not p.errors, p.errors
     print("recovery: a dark radio took Kraken, and a rebuilt original loaded byte for byte")
+    # the map and the repeaters: from the web, from a file, with a lost byte on the way, and into the free part of memory only
+    p = start(b, at="places/index.html")
+    list_ = [dict(callsign="W5AAA", latitude=35.2226, longitude=-97.4395, city="Norman, OK USA", mode="FM", encode="141.3", decode="", frequency=146880000, offset=-600000, operational=1),
+             dict(callsign="W5BBB", latitude=35.4, longitude=-97.5, city="Moore", mode="DMR", encode="", decode="", frequency=443000000, offset=5000000, operational=1),
+             dict(callsign="W5CCC", latitude=35.5, longitude=-97.6, city="Oklahoma City", mode="FM", encode="", decode="", frequency=444100000, offset=5000000, operational=1)]
+    p.route("https://hearham.com/**", lambda r: r.abort()); p.click("#bGet"); said(p, "m1", "couldn't get the list"); assert p.evaluate("hand.open")
+    p.unroute("https://hearham.com/**"); p.route("https://hearham.com/**", lambda r: r.fulfill(json=list_, headers={"access-control-allow-origin": "*"})); p.click("#bGet"); said(p, "m1", "2 repeaters from Hearham")
+    p.click("#bSend"); said(p, "m2", "Kraken didn't answer")
+    p.evaluate("R.run=R.kind='kraken';R.miss=900;R.was=R.nor.slice()"); p.click("#bSend"); said(p, "m2", "Done. The radio has 2 repeaters", 240000)
+    nor = bytes(p.evaluate("Array.from(R.nor)")); was = bytes(p.evaluate("Array.from(R.was)"))
+    rep = nor[0x14C000 + int.from_bytes(nor[0x14C014:0x14C018], "little"):]
+    assert nor[:0x14C000] == was[:0x14C000] and nor[0x14C008:0x14C00C] != b"\xff" * 4 and rep[16:28] == b"W5AAANorman".replace(b"AN", b"A\0N"), rep[:32]
+    open(tmp + "/own.csv", "w").write('Callsign,City,Frequency,Input Freq,Uplink Tone,Lat,Long\n"W5ZZZ","Blanchard",146.7,146.1,100.0,35.14,-97.66\n')
+    p.set_input_files("#fList", tmp + "/own.csv"); said(p, "m1", "1 repeater from own.csv")
+    open(tmp + "/bad.csv", "w").write("a,b\n1,2\n"); p.set_input_files("#fList", tmp + "/bad.csv"); said(p, "m1", "no column for the callsign")
+    assert not p.errors, p.errors
+    print("places: the list came from the web or a file, and the map went in past a lost byte without touching anything else")
     for w in (360, 390, 760, 1000):
-        for at in ("index.html", "flash/index.html", "codeplug/index.html", "emulator/index.html"):
+        for at in ("index.html", "flash/index.html", "codeplug/index.html", "emulator/index.html", "places/index.html"):
             p = start(b, w, at)
             assert p.evaluate("document.documentElement.scrollWidth<=innerWidth"), (at, w, "scrolls sideways")
             assert not p.errors, p.errors

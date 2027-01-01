@@ -4,11 +4,11 @@
   "short": "UV-17 Pro GPS",
   "protocol": "kdh",
   "answers": "^UV-?17 ?PRO",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "date": "2026-12-31",
   "firmware": "../build/kraken.bin",
   "backup": "../build/backup.bin",
-  "status": "In its first tests on a real radio",
+  "status": "Used on the air, on one radio so far",
   "power": "Turn the volume knob until it clicks off, then on again.",
   "known": [
     {

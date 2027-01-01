@@ -2,6 +2,7 @@
 #ifndef KRAKEN_UI_H
 #define KRAKEN_UI_H
 #include <stdint.h>
+#include "storm.h"
 
 struct font_s;
 #define NAME_LEN 12
@@ -21,7 +22,10 @@ typedef struct {
     uint16_t bg, panel, low, line, arm, acc, hot, hotarm, hot2, text, mut;
 } theme_t;
 
-enum { SC_START, SC_HOME, SC_RX, SC_TX, SC_LOCKED, SC_MENU, SC_CHANNELS, SC_ZONES, SC_SCOPE, SC_GPS, SC_COLORS, SC_ABOUT, SC_MISSED, SC_CLOCK, SC_QUICK, SC_TUNED };
+enum { SC_START, SC_HOME, SC_RX, SC_TX, SC_LOCKED, SC_MENU, SC_CHANNELS, SC_ZONES, SC_SCOPE, SC_GPS, SC_COLORS, SC_ABOUT, SC_MISSED, SC_CLOCK, SC_QUICK, SC_TUNED, SC_NEAR, SC_STORM, SC_ALERT, SC_SCREEN };
+#define ALERTS 6
+#define DIM_N 6
+#define DARK_N 6
 #define ZONES_TIME 32                                     /* seven US ones, then UTC -12 to +12 */
 enum { REF_LOCK, REF_BAND, REF_TIME };                  /* locked, outside this radio's bands, talked too long */
 enum { KEY_UP, KEY_DOWN, KEY_OK, KEY_BACK, KEY_AB, KEY_PTT_ON, KEY_PTT_OFF, KEY_SCAN, KEY_WATCH,
@@ -76,6 +80,16 @@ typedef struct {
     uint8_t fall[FALL_N][SCOPE_N], fall_at;               /* the waterfall: 0 to 31 over the noise, and the newest row */
     chan_t tune;                                          /* what the scope tuned to, heard in place of the active side */
     uint8_t tuned, tune_find;                             /* in use; still finding its exact frequency */
+    uint8_t tune_from;                                    /* the screen it was chosen on */
+    uint8_t dim, dark, wake;                              /* rows of the lists of times: when to dim, when to go dark; calls light the screen */
+    uint32_t lit;                                         /* ms: when something last happened worth lighting the screen for */
+    uint8_t placed;                                       /* lat and lon are known: from GPS now, or from the last time */
+    uint8_t storm;                                        /* Storm Watch: 0 off, 1 warnings for where you are, 2 all of them */
+    uint8_t wx_chan, wx_meter;                            /* the NOAA channel in use, 0 to 6; its strength plus one, 0 = none heard */
+    uint8_t wx_flip;                                      /* how the chip gives NOAA's data: 2 = upside down, 0 = not learned yet */
+    uint8_t storm_say;                                    /* 1 the siren, 2 the announcer, 0 neither */
+    uint8_t alerts_n;
+    alert_t alert[ALERTS];                                /* newest first */
     uint8_t live;                                         /* a call is being heard */
     uint32_t scope_seen;                                  /* ms: when that signal was last there */
 } ui_t;
@@ -103,6 +117,9 @@ int ui_skipped(const ui_t *u, int zone, int chan);
 void ui_init(ui_t *u);
 void ui_key(ui_t *u, int key);
 void ui_heard(ui_t *u, int zone, int chan, uint32_t from, uint32_t to);  /* a call has ended */
+int ui_light(const ui_t *u);                              /* 0 dark, 1 dim, 2 bright */
+int ui_alert(ui_t *u, const alert_t *a);                  /* a warning came in; 1 = sound the alarm */
+int ui_bars(int strength);                                /* 0 to 10; in radio.c */
 void ui_tick(ui_t *u, uint32_t now);                      /* call often */
 void ui_draw(const ui_t *u);                              /* draws the current strip */
 int ui_fit(const char *call, const char *place, int w, const struct font_s **f, const struct font_s **p);

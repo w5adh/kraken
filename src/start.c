@@ -60,3 +60,36 @@ uint64_t __aeabi_idivmod(int32_t n, int32_t d)
     return (uint64_t)(uint32_t)r << 32 | (uint32_t)q;
 }
 int32_t __aeabi_idiv(int32_t n, int32_t d) { return (int32_t)(uint32_t)__aeabi_idivmod(n, d); }
+
+/* 64-bit help for the older processor, which multiplies and shifts 32 bits at a time. */
+uint64_t __aeabi_lmul(uint64_t a, uint64_t b)
+{
+    uint32_t al = (uint32_t)a, bl = (uint32_t)b, a0 = al & 0xFFFF, a1 = al >> 16, b0 = bl & 0xFFFF, b1 = bl >> 16;
+    uint32_t lo = a0 * b0, m1 = a1 * b0, m2 = a0 * b1, hi = a1 * b1, t = (lo >> 16) + (m1 & 0xFFFF) + (m2 & 0xFFFF);
+    hi += (m1 >> 16) + (m2 >> 16) + (t >> 16) + (uint32_t)(a >> 32) * bl + al * (uint32_t)(b >> 32);
+    union { uint32_t w[2]; uint64_t v; } r = { { (lo & 0xFFFF) | t << 16, hi } };
+    return r.v;
+}
+union two { uint32_t w[2]; uint64_t v; };
+uint64_t __aeabi_llsr(uint64_t v, int n)
+{
+    union two x = { .v = v };
+    if (n >= 32) { x.w[0] = n > 63 ? 0 : x.w[1] >> (n - 32); x.w[1] = 0; }
+    else if (n) { x.w[0] = x.w[0] >> n | x.w[1] << (32 - n); x.w[1] >>= n; }
+    return x.v;
+}
+int64_t __aeabi_lasr(int64_t v, int n)
+{
+    union two x = { .v = (uint64_t)v };
+    int32_t h = (int32_t)x.w[1];
+    if (n >= 32) { x.w[0] = (uint32_t)(h >> (n > 63 ? 31 : n - 32)); x.w[1] = (uint32_t)(h >> 31); }
+    else if (n) { x.w[0] = x.w[0] >> n | x.w[1] << (32 - n); x.w[1] = (uint32_t)(h >> n); }
+    return (int64_t)x.v;
+}
+uint64_t __aeabi_llsl(uint64_t v, int n)
+{
+    union two x = { .v = v };
+    if (n >= 32) { x.w[1] = n > 63 ? 0 : x.w[0] << (n - 32); x.w[0] = 0; }
+    else if (n) { x.w[1] = x.w[1] << n | x.w[0] >> (32 - n); x.w[0] <<= n; }
+    return x.v;
+}

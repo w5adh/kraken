@@ -1,6 +1,8 @@
 #include "board.h"
 #include "gfx.h"
+#include "atlas.h"
 #include "gps.h"
+#include "guard.h"
 #include "link.h"
 #include "radio.h"
 #include "rf.h"
@@ -55,7 +57,7 @@ static void keys(uint32_t now)
     } else if (sure >= 0 && (int32_t)(now - again) >= 0) {
         int m = meaning(sure);
         again = now + 120;
-        if (m == KEY_UP || m == KEY_DOWN || (m == KEY_2 && ui.screen != SC_QUICK)) ui_key(&ui, m);
+        if (ui_light(&ui) && (m == KEY_UP || m == KEY_DOWN || (m == KEY_2 && ui.screen != SC_QUICK))) ui_key(&ui, m);
     }
     if (board_cable_busy()) { ui_key(&ui, KEY_PTT_OFF); ptt = 0; return; }       /* data, not a finger */
     ptt = (uint8_t)(ptt << 1 | board_ptt());
@@ -138,9 +140,9 @@ static void battery(uint32_t now)
 /* One line of facts for the PC, so a dark screen is not a dead end. */
 const char *link_facts(void)
 {
-    static char s[190];
+    static char s[240];
     static const uint8_t regs[] = { 0x00, 0x30, 0x38, 0x39, 0x67, 0x0C };
-    char *p = add(s, "KRAKEN 0.9.1 board M");
+    char *p = add(s, "KRAKEN 0.10.0 board M");
     p = add_n(p, board == BOARD_M4 ? 4 : 0, 10);
     p = add(p, " mhz ");
     p = add_n(p, board_mhz(), 10);
@@ -160,6 +162,13 @@ const char *link_facts(void)
     p = add_n(p, ui.gps_fix, 10);
     p = add(p, " mv ");
     p = add_n(p, ui.volts, 10);
+    p = add(p, " atlas ");
+    p = add_n(p, atlas_reps, 10);
+    *p++ = ' ';
+    p = add_n(p, atlas_day, 10);
+    p = add(p, " wx ");
+    p = add_n(p, ui.wx_meter ? ui.wx_chan + 1u : 0, 10);
+    for (int i = 0; i < 6; i++) { *p++ = ' '; p = add_n(p, guard_facts[i], 10); }
     add(p, "\r\n");
     return s;
 }
@@ -174,11 +183,12 @@ void kraken_main(void)
     ui.battery = ui.hour = UNKNOWN;
     for (int i = 0; i < LCD_H / STRIP_H; i++) show();
     lcd_on();
-    board_backlight(1);
+    board_backlight(LIGHT_ON);
 
     found = store_load();
+    atlas_open();
     radio_init();
-    gfx_idle = board_listen;
+    gfx_idle = atlas_idle = board_listen;
     ui.no_transmit = !rf_can_send(14650000) || !rf_can_send(44600000);
     for (int i = 0; i < 2; i++)                           /* start in the first zone that has channels */
         while (found && !store_count(ui.zone[i])) ui.zone[i]++;
@@ -189,6 +199,7 @@ void kraken_main(void)
     ui.screen = SC_HOME;
 
     uint32_t keyed = 0, changed = 0;
+    uint8_t light = LIGHT_ON;
     for (;;) {
         uint32_t now = clock_ms();
         board_service();
@@ -201,6 +212,7 @@ void kraken_main(void)
                 ui.screen = SC_HOME;
                 ui.scanning = 0;
                 for (int i = 0; i < LCD_H / STRIP_H; i++) show();
+                board_backlight(light = LIGHT_ON);
             }
             continue;                                     /* the drawing buffer is in use */
         }
@@ -215,6 +227,9 @@ void kraken_main(void)
         if (found) radio_poll(&ui, now);
         if (ui.screen == SC_TX || ui.screen == SC_RX) changed = now;
         else if (now - changed > 5000) { changed = now; store_keep(&ui); }
-        show();
+        int want = ui_light(&ui);
+        if (want && !light) for (int i = 0; i < LCD_H / STRIP_H; i++) show();      /* the right picture first, then the light */
+        if (want != light) { light = (uint8_t)want; board_backlight(want); }
+        if (light) show();
     }
 }

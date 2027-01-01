@@ -153,3 +153,21 @@ Receive sound is register 48 = 800F | gain << 4, with the gain from 0xF213 (wide
 ## Battery
 
 Both boards measure it on PA1, channel 1 of the first converter, with the longest sampling time. Baofeng uses the top 8 of 12 bits: volts = reading x 0.0492 - 0.3. Its six icon levels are factory calibration at 0xF200; on the owner's radio 81 85 87 94 A5 B6, which is 6.0 V for switching off and 8.65 V for charging. Kraken uses all 12 bits, averages them, skips the time while transmitting, and turns volts into a percentage with a common curve for two lithium cells, so the percentage is an estimate.
+
+## Storm Watch and the data receiver (not yet seen working on a radio)
+
+The radio chip's data sheet lists a receive setting for NOAA's SAME codes: register 58 bits 3-1 = 010, with bits 12-10 = 000. Baofeng's firmware never uses it. Its own data messages use 58 = 00C1, 70 = 00E0, 72 = 3065 (1,200 bits a second), 5D = 0F00, 59 = 4028 then 1028, 3F = 2000, and read eight words from 5F. Kraken keeps those steps and changes the rate (72 = 1501 for 520.83), the setting (58 = 03C5), the sync (5A = ABAB, which matches the run-up whichever end of a byte the chip starts from), the length (5D = FF00) and the interrupts (3F = 3001: sync, four words, done).
+
+Which way up and in which order the chip gives the bits is not known. `storm.c` tries every order on what it gets, `guard.c` turns the data over when a whole burst goes by without a sync, and the way that works is saved.
+
+Loud and even sound, read from register 6F, is what makes the radio stay on the weather channel. If no code is read, 4.8 seconds of it counts as the 1050 Hz alarm tone. The `?` answer on the cable ends with `wx`, then the channel, looks, stays, syncs, messages, the last level and the highest level: send those along with any report.
+
+The siren is made as Baofeng makes its key beeps: 70 = BCxx, 71 = the pitch, 30 = 0302, which has no carrier and no amplifier.
+
+## The free part of the memory chip
+
+In the owner's backup 0x14C000 to 0x1FFFFF is blank. Kraken keeps the map and the lists from there to 0x1FEFFF. The layout is at the top of `site/atlas.js`. The cable commands are X and three address bytes, high first, with 64 data bytes (answer: 06), and Y and three address bytes (answer: the same four bytes and 64 more).
+
+## Dimming the backlight
+
+PA4 only switches it. Kraken dims it by having TIM3 and DMA channel 3 write the port's set and clear register 200,000 times a second, two steps on and eight off. Checked in the simulator only. If the timer did not run, the light would just stay on.

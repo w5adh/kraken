@@ -2,7 +2,7 @@
 <label class="f pickr" for="model">Your radio<select id="model"></select></label><p class="count" id="count" hidden></p></section>
 <p class="warn" id="nope" hidden>This page needs Chrome or Edge on a Windows, Mac or Linux computer. From here you can still use the <a href="../emulator/index.html">emulator</a> and edit channel files, but not reach a radio.</p>
 <section class="warn"><h2 id="risk"></h2>
-<p>It starts, and its screen and keys work, on the one real UV-17 Pro GPS it has been tried on. Transmit power, audio and signal quality have not been measured. Not built yet: FM broadcast and typing in a frequency.</p>
+<p>It works on the one real UV-17 Pro GPS it has been tried on, including talking through a repeater. Transmit power, audio and signal quality have not been measured. Not built yet: FM broadcast and typing in a frequency.</p>
 <label class="tick" for="a1"><input type="checkbox" id="a1" class="agree"><span>I'm installing this at my own risk. It could leave the radio not working.</span></label>
 <label class="tick" for="a2"><input type="checkbox" id="a2" class="agree"><span>Step 3 overwrites the start of Baofeng's firmware. I may never get the original back.</span></label>
 <label class="tick" for="a3"><input type="checkbox" id="a3" class="agree"><span>Kraken transmits on the frequencies saved in my channels, as the original did. I'll only transmit where my license allows.</span></label>
@@ -23,7 +23,7 @@
 <div><div class="row"><button class="danger" id="bIns">Install Kraken</button><button class="quiet stop" id="bStop4" hidden>Stop waiting</button></div><progress id="p4" max="1" value="0" hidden></progress><p class="say" id="m4" role="status"></p></div></section>
 
 <section class="step"><div><h2>5. First tests</h2><p>Listen before you talk. Make the first transmissions short, on low power, into a dummy load if you have one.</p></div>
-<div><ol><li>Hear a NOAA weather channel, then a busy repeater on each band.</li><li>Try every key. Star opens the quick menu. The blue key switches between A and B, and goes back in menus. SK1 scans, and SK2 switches between dual and single watch.</li><li>Press PTT on a NOAA channel. It should say "Not transmitting".</li><li>Go outside and open Menu, GPS. The first fix can take several minutes. Then check the clock.</li><li>Transmit for two seconds to a second radio. Check that it stops when you let go.</li></ol>
+<div><ol><li>Hear a NOAA weather channel, then a busy repeater on each band.</li><li>Try every key. Star opens the quick menu. The blue key switches between A and B, and goes back in menus. SK1 scans, and SK2 switches between dual and single watch.</li><li>Press PTT on a NOAA channel. It should say "Not transmitting".</li><li>Go outside and open Menu, GPS. The first fix can take several minutes. Then check the clock.</li><li>For Near me and Storm Watch, load the <a href="../places/index.html">repeaters and the county map</a>.</li><li>Transmit for two seconds to a second radio. Check that it stops when you let go.</li></ol>
 <p>If it gets hot, smells or keeps transmitting, take the battery off.</p></div></section>
 
 <details><summary>It stopped part way, or the screen is dark</summary><p>The radio's own loader is separate, and installing doesn't touch it. Leave the cable in, press "The screen stays dark" in step 1, and switch the radio off and on when asked. Then run the install step again.</p></details>

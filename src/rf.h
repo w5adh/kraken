@@ -17,4 +17,14 @@ void rf_send_end(void);
 void rf_calibrate(void);                 /* reads the factory calibration; call once, before the rest */
 void rf_squelch(int level);              /* 0 to 9 */
 
+
+/* ---- listening for weather warnings ---- */
+void rf_guard(uint32_t f);               /* tunes without a sound from the speaker */
+int rf_signal(void);                     /* 1 = a station is there */
+int rf_level(void);                      /* how loud its sound is, 0 to 127, in decibels */
+void rf_data_on(int upside_down);        /* the chip's own receiver for NOAA's warning codes, from the start */
+int rf_data(uint8_t *out);               /* new bytes from it, up to 16; -1 = a message has just begun */
+void rf_data_off(void);
+void rf_tone(uint32_t hz);               /* a tone in the speaker; the receiver is off meanwhile. 0 = stop */
+
 #endif

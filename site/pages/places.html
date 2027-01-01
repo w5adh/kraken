@@ -1,0 +1,15 @@
+<section class="top"><h1>Places</h1><p class="lead">Give your radio a map of every US county and a list of repeaters. Near me and Storm Watch use them, with no phone and no internet. <span id="what"></span></p>
+<label class="f pickr" for="model">Your radio<select id="model"></select></label></section>
+<p class="warn" id="nope" hidden>Sending to a radio needs Chrome or Edge on a Windows, Mac or Linux computer.</p>
+
+<section class="step"><div><h2>1. Get the repeaters</h2><p>The list comes from <a href="https://hearham.com/repeaters" target="_blank" rel="noopener">Hearham.com</a>, which is free to use in apps like this one. Kraken uses the analog FM ones on 2 meters, 1.25 meters, 70 cm and GMRS.</p></div>
+<div><div class="row"><button id="bGet">Get the list</button><label class="file" for="fList">Use a file<input type="file" id="fList" accept=".json,.csv,.txt"></label></div><p class="say" id="m1" role="status"></p>
+<details id="hand"><summary>Use a list of your own</summary><p>A CSV file needs columns for the callsign, the frequency in MHz, and the latitude and longitude. Columns for the town, offset or input frequency, and tone are used if they're there. You can also open <a href="https://hearham.com/api/repeaters/v1" target="_blank" rel="noopener">Hearham's own file</a>, save it, and choose it here.</p></details></div></section>
+
+<section class="step" id="s2"><div><h2>2. Send it to the radio</h2><p>The radio needs Kraken 0.10 or newer. It takes about two minutes, changes none of your channels, and the radio restarts when it's done.</p></div>
+<div><div class="row"><button id="bSend">Connect and send</button></div><progress id="p2" max="1" value="0" hidden></progress><p class="say" id="m2" role="status"></p></div></section>
+
+<section class="step"><div><h2>3. Use it</h2><p>GPS needs to have found you at least once.</p></div>
+<div><ul><li><b>Menu, Near me</b> lists the closest repeaters. Green tunes the one in orange, with its offset and tone. Blue goes back.</li><li><b>Menu, Storm Watch</b> shows your county. Green switches the watch on. 0 plays the NOAA station.</li></ul>
+<p class="note"><b>Storm Watch is a backup.</b> It hasn't been checked against a real warning yet, and it can miss one while you're on a call or out of range. Keep another way to get warnings.</p></div></section>
+<details><summary>Technical log</summary><pre id="log"></pre><button class="quiet" id="bLog">Copy the log</button></details>

@@ -306,6 +306,33 @@ async function askKraken(cable) {
   return at < 0 ? null : r.slice(at).replace(/[.\s]+$/, "");
 }
 
+/* ---- Kraken's maps and lists: blocks of 64 bytes at three-byte addresses, in the free part of the memory chip ---- */
+
+async function sendAtlas(cable, at, data, progress) {
+  const pad = new Uint8Array(Math.ceil(data.length / 64) * 64).fill(255), jobs = [[0, new Uint8Array(64)]];       /* the first block last: until then there is no map */
+  pad.set(data);
+  for (let o = 64; o < pad.length; o += 64) jobs.push([o, pad.subarray(o, o + 64)]);
+  jobs.push([0, pad.subarray(0, 64)]);
+  let on = false, lost = 0;
+  for (let i = 0; i < jobs.length;) {
+    if (!on) {
+      await cable.quiet(50);
+      await cable.write(ascii("PROGRAMCOLORPROU"));
+      on = (await cable.read(1, 1500))[0] === 6;
+    }
+    const a = at + jobs[i][0];
+    if (on) {
+      await cable.write(join([0x58, a >> 16, a >> 8 & 255, a & 255], jobs[i][1]));
+      if ((await cable.read(1, 1500))[0] === 6) { i++; lost = 0; if (progress && !(i & 15)) progress(i / jobs.length); continue; }
+    }
+    if (++lost > 4) throw new Error("The radio stopped answering. Your channels are fine. Check the plug, then send it again.");
+    on = false;                           /* a lost byte: the radio drops out by itself after a silence, and may restart */
+    cable.log("sending again from " + a.toString(16));
+    await sleep(6500);
+  }
+  if (progress) progress(1);
+}
+
 /* ---- the backup file: a plain ZIP ---- */
 
 const CRC32 = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
@@ -337,4 +364,4 @@ function unzip(d) {                       /* our own backup files only: stored, 
   return out;
 }
 
-if (typeof module !== "undefined") module.exports = { Cable, packages, frame, zip, unzip, crc16, unlock, catchLoader, load, identify, readSettings, writeChanges, hello, readAll, settingsMatch, askKraken, CHANNELS, SETTINGS };
+if (typeof module !== "undefined") module.exports = { Cable, packages, frame, zip, unzip, crc16, unlock, catchLoader, load, identify, readSettings, writeChanges, hello, readAll, settingsMatch, askKraken, sendAtlas, CHANNELS, SETTINGS };

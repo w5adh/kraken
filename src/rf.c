@@ -203,3 +203,78 @@ void rf_send_end(void)
     rf_write(0x51, 0x0000);
     board_lamp(0);
 }
+
+/* ---- weather warnings ----
+ * The chip's data sheet lists a receiver for NOAA's SAME codes. Baofeng's firmware never uses it, so the values below join
+ * the sheet's settings for it to the steps Baofeng uses for its own data messages. Not yet checked against a real warning. */
+
+void rf_guard(uint32_t f)
+{
+    board_audio(0);
+    rf_write(0x51, 0x0000);
+    tune(f, 0);
+    rf_write(0x47, 0x6140);              /* the sound runs inside the chip, where its level is measured; the speaker stays off */
+}
+
+int rf_signal(void) { return rf_read(0x0C) >> 1 & 1; }
+int rf_level(void) { return rf_read(0x6F) & 127; }
+
+void rf_data_on(int upside_down)
+{
+    uint16_t flip = upside_down ? 0x0400 : 0;
+    rf_write(0x58, 0x03C5);              /* receiver on, in its NOAA SAME setting, most gain */
+    rf_write(0x70, 0x00E0);
+    rf_write(0x72, 0x1501);              /* 520.83 bits a second */
+    rf_write(0x5A, 0xABAB);              /* begins on any two bytes of the run-up, whichever end the chip starts from */
+    rf_write(0x5C, 0x5625);              /* no checksum */
+    rf_write(0x5D, 0xFF00);              /* 256 bytes: more than the longest message */
+    rf_write(0x5E, 0x3204);              /* tell me at every four words */
+    rf_write(0x59, (uint16_t)(0x4020 | flip));
+    rf_write(0x59, (uint16_t)(0x1020 | flip));
+    rf_write(0x3F, 0x3001);              /* begun, four words, done */
+    rf_write(0x02, 0x0000);
+}
+
+int rf_data(uint8_t *out)
+{
+    if (!(rf_read(0x0C) & 1)) return 0;
+    rf_write(0x02, 0x0000);
+    uint16_t why = rf_read(0x02);
+    if (!(why & 0x3000)) return why & 1 ? -1 : 0;
+    for (int i = 0; i < 4; i++) {
+        uint16_t w = rf_read(0x5F);
+        out[i * 2] = (uint8_t)(w >> 8);
+        out[i * 2 + 1] = (uint8_t)w;
+    }
+    return 8;
+}
+
+void rf_data_off(void)
+{
+    rf_write(0x3F, 0x0000);
+    rf_write(0x59, 0x0020);
+    rf_write(0x58, 0x0000);
+    rf_write(0x70, 0x0000);
+    rf_write(0x5C, 0x5665);              /* as at the start */
+    rf_write(0x5D, 0x0F00);
+    rf_write(0x72, 0x3065);
+}
+
+void rf_tone(uint32_t hz)                /* as Baofeng's firmware makes its key beeps: no carrier, no amplifier */
+{
+    if (!hz) {
+        board_audio(0);
+        rf_write(0x47, 0x6040);
+        rf_write(0x70, 0x0000);
+        rf_write(0x30, 0x0000);
+        return;
+    }
+    rf_write(0x71, (uint16_t)(hz * 103244u / 10000u));
+    if (rf_read(0x30) == 0x0302) return;
+    board_path(PATH_NONE);
+    rf_write(0x70, 0xBC00);
+    rf_write(0x30, 0x0000);
+    rf_write(0x30, 0x0302);
+    rf_write(0x47, 0x6340);
+    board_audio(1);
+}
