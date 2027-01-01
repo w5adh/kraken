@@ -99,8 +99,18 @@ void EXPORT(miss)(int z, int c, double ago, int calls)   /* pretend calls that n
     u.now = now;
     u.touched = touched;
 }
+#ifdef K5PLUS
+void EXPORT(clock)(int day, int sec, int tz)              /* what the website sends this radio, which has no GPS */
+{
+    u.day = (uint16_t)day; u.utc = (uint32_t)sec; u.utc_at = u.now; u.timed = 1;
+    if (tz < ZONES_TIME) u.tz = (uint8_t)tz;
+    ui_first_place(&u);
+}
+#else
 int EXPORT(gps)(int c) { return gps_byte(&u, (uint8_t)c); }
 int EXPORT(gps_on)(void) { return !u.gps_off; }
+#endif
+int EXPORT(width)(void) { return SEEN_W; }
 void EXPORT(hours)(int h) { u.tz = (uint8_t)ui_zone_from(h); }
 int EXPORT(count)(int z) { return cnt[z]; }
 void EXPORT(clear)(void) { for (int i = 0; i < ZN; i++) cnt[i] = 0; }

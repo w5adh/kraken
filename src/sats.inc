@@ -1,6 +1,7 @@
 /* The satellite screens: part of ui.c. A globe lit by the real sun, turned so that you and the satellite are both in view. */
 #include "orbit.h"
 #include "land.inc"
+#include "art.h"
 
 #define G_R 46                                            /* pixels */
 #define G_X 49
@@ -76,7 +77,8 @@ static void globe_work(void)                              /* three rows of land 
             uint32_t cell = ((lon + 0x80000000u) >> 16) * 240 >> 16, r = ((0x40000000u - lat) >> 15) * 120 >> 16;
             if (r > 119) r = 119;
             cell += r * 240;
-            if (land[cell >> 3] >> (cell & 7) & 1) gl.land[gl.row][(x + G_R) >> 3] |= (uint8_t)(1 << ((x + G_R) & 7));
+            ART_ROOM(room, 1);
+            if (*art(&land[cell >> 3], 1, room) >> (cell & 7) & 1) gl.land[gl.row][(x + G_R) >> 3] |= (uint8_t)(1 << ((x + G_R) & 7));
         }
     }
     if (gl.row <= 2 * G_R) return;
@@ -362,7 +364,7 @@ static void draw_sat(const ui_t *u)
     gfx_textr(&font_small, xr, 1, mine ? T->acc : T->mut, s);
     if (mine) gfx_rrect(xr - 41, 15, 42, 13, 6, sv.armed ? T->hot : u->live ? T->acc : T->arm);
     gfx_textr(&font_small, xr - (mine ? 5 : 0), 15, !mine ? T->acc : sv.armed || u->live ? T->bg : T->text, sv.armed ? "Arm" : mine ? u->live ? "Heard" : "Tuned" : "Tune");
-    if (!sv.t || (!sv.sky && !gl.fresh)) { gfx_textc(&font_town, MID, 65, T->text, !u->placed ? "Waiting for GPS" : "Working it out"); return; }
+    if (!sv.t || (!sv.sky && !gl.fresh)) { gfx_textc(&font_town, MID, 65, T->text, !u->placed ? WAITING : "Working it out"); return; }
     if (sv.sky) draw_dome(); else draw_globe(u);
     int up = q->aos > 1 && sv.t >= q->aos && sv.t <= q->los;
     if (q->aos < 2) {
@@ -397,8 +399,8 @@ static void draw_sats(const ui_t *u)
     if (!atlas_sats || !t || !u->placed || !pass_n) {
         header("Satellites", 0);
         gfx_rrect(LEFT, 17, WIDE, 47, 8, T->panel);
-        gfx_textc(&font_town, MID, 31, T->text, !atlas_sats ? "No orbits yet" : "Waiting for GPS");
-        gfx_textc(&font_small, MID, 74, T->mut, !atlas_sats ? "Load them from the Places" : "It gives the time and place");
+        gfx_textc(&font_town, MID, 31, T->text, !atlas_sats ? "No orbits yet" : NEED_TIME(u));
+        gfx_textc(&font_small, MID, 74, T->mut, !atlas_sats ? "Load them from the Places" : NEED_HOW(u));
         if (!atlas_sats) gfx_textc(&font_small, MID, 90, T->mut, "page on the website");
         return;
     }

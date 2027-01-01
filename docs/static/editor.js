@@ -90,6 +90,7 @@ $("cRead").onclick = () => job("mc", async () => {
   if (!cable) await connect();
   const k = await who();
   if (k === "backup") throw new Error("The backup tool is on this radio. Finish the install first.");
+  if (model.id === "k5plus" && k !== "kraken") throw new Error("On the UV-K5 Plus this editor works with Kraken only. Install it on the Flasher page first. Your channels stay.");
   mode = k;
   if (k === "kraken" && !await identify(cable)) throw new Error("Kraken didn't answer. Try again.");
   say("mc", "Reading the radio.");
@@ -102,6 +103,7 @@ $("cWrite").onclick = () => job("mc", async () => {
   if (!cable) await connect();
   const k = await who();
   if (k === "backup") throw new Error("The backup tool is on this radio. Finish the install first.");
+  if (model.id === "k5plus" && k !== "kraken") throw new Error("This radio doesn't run Kraken, so nothing was written.");
   if (k === "kraken" && !await identify(cable)) throw new Error("Kraken didn't answer. Try again.");
   say("mc", "Checking what's in the radio now.");
   const now = await readSettings(cable, bar("pc"), CHANNELS);
@@ -115,7 +117,8 @@ $("cWrite").onclick = () => job("mc", async () => {
   const check = await readSettings(cable, bar("pc"), CHANNELS);
   if (!check.every((r, i) => same(r.data, next[i].data))) throw new Error("What's in the radio doesn't match what was sent. Read it again and compare. The channels from before are in your downloads.");
   base = check;
-  say("mc", "Written and checked. " + (k === "kraken" ? "The radio restarts by itself in a few seconds." : "Switch the radio off and on.") + " The channels from before are in your downloads.", "ok");
+  if (model.id === "k5plus") { say("mc", "Written and checked. Setting the clock after the restart."); await sleep(6500); if (!await setClock(cable)) log("the clock was not set"); }
+  say("mc", "Written and checked. " + (k === "kraken" ? model.id === "k5plus" ? "The radio has restarted, and its clock is set." : "The radio restarts by itself in a few seconds." : "Switch the radio off and on.") + " The channels from before are in your downloads.", "ok");
 });
 
 gates = () => { $("cRead").disabled = busy || !can; $("cWrite").disabled = busy || !can || !base; $("model").disabled = busy; };

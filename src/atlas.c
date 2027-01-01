@@ -6,6 +6,10 @@ uint16_t atlas_day, atlas_counties, atlas_reps, atlas_sats;
 void (*atlas_idle)(void);
 static void idle(void) { if (atlas_idle) atlas_idle(); }
 static uint32_t at_county, at_rep, at_sat;
+#ifdef K5PLUS
+uint8_t atlas_places;
+static uint32_t at_place;
+#endif
 
 static uint32_t le(const uint8_t *p, int n) { uint32_t v = 0; while (n--) v = v << 8 | p[n]; return v; }
 static int32_t s24(const uint8_t *p) { return (int32_t)(le(p, 3) << 8) >> 8; }
@@ -14,6 +18,9 @@ int atlas_open(void)
 {
     static const char magic[8] = "KRAKATL1";
     uint8_t h[40];
+#ifdef K5PLUS
+    atlas_places = 0;
+#endif
     atlas_counties = atlas_reps = atlas_sats = 0;
     near_n = near_busy = county_busy = 0;
     nor_read(ATLAS, h, sizeof h);
@@ -26,8 +33,24 @@ int atlas_open(void)
     atlas_sats = (uint16_t)le(h + 18, 2);
     at_rep = ATLAS + le(h + 20, 4);
     at_sat = ATLAS + le(h + 24, 4);
+#ifdef K5PLUS
+    atlas_places = h[36] > 8 ? 0 : h[36];
+    at_place = ATLAS + le(h + 28, 4);
+#endif
     return 1;
 }
+
+#ifdef K5PLUS
+void atlas_place(int i, char *name, int32_t *lat, int32_t *lon)
+{
+    uint8_t b[20];
+    nor_read(at_place + (uint32_t)i * 32, b, 20);
+    for (int k = 0; k < 12; k++) name[k] = (char)b[k];
+    name[12] = 0;
+    *lat = (int32_t)le(b + 12, 4);
+    *lon = (int32_t)le(b + 16, 4);
+}
+#endif
 
 static void unpack(const uint8_t *b, rep_t *r)
 {

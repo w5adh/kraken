@@ -3,26 +3,33 @@
 let plug = null;
 const read = () => { try { plug = unpack(JSON.parse(localStorage.getItem("kraken-draft"))); } catch (e) { plug = null; } return plug; };
 /* ---- the emulator: Kraken's own screen and key code ---- */
-const names = ["Startup", "Home", "Receiving", "Transmitting", "Listen only", "Menu", "Channels", "Zones", "Band scope", "GPS", "Colors", "About", "Missed calls", "Clock", "Quick menu", "Tuned in", "Near me", "Storm Watch", "Weather warning", "Screen", "Satellites", "Satellite"];
+const names = ["Startup", "Home", "Receiving", "Transmitting", "Listen only", "Menu", "Channels", "Zones", "Band scope", "GPS", "Colors", "About", "Missed calls", "Clock", "Quick menu", "Tuned in", "Near me", "Storm Watch", "Weather warning", "Screen", "Satellites", "Satellite", "Set the time"];
+const k5 = model.id === "k5plus", W = k5 ? 160 : 148;
+if (k5) names[9] = "Places";
+$("model").append(...KRAKEN.models.map(m => el("option", { value: m.id }, m.name)));
+$("model").value = model.id;
+$("model").onchange = () => { try { localStorage.setItem("kraken-radio", $("model").value); } catch (e) { /* private window */ } location.reload(); };
+$("lcd").width = W;
 let fill = null;
-$("pad").append(..."1 2 3 4 5 6 7 8 9 * 0 #".split(" ").map(t => { const k = { 1: 10, 2: 11, 3: 12, 4: 13, 5: 14, 6: 15, 8: 1, "*": 9, 0: 4 }[t]; return el("button", { ...(k === undefined ? { disabled: true } : { "data-k": k }), "aria-label": t === "*" ? "Star" : t === "#" ? "Pound" : t }, t); }));
+$("pad").append(..."1 2 3 4 5 6 7 8 9 * 0 #".split(" ").map(t => { const k = { 1: 10, 2: 11, 3: 12, 4: 13, 5: 14, 6: 15, 8: 1, "*": 9, 0: 4 }[t]; return el("button", { ...(k === undefined ? k5 && t !== "#" ? { "data-k": 99 } : { disabled: true } : { "data-k": k }), "aria-label": t === "*" ? "Star" : t === "#" ? "Pound" : t }, t); }));
 $("eMine").onclick = () => fill && fill(true);
 $("eDemo").onclick = () => fill && fill(false);
-WebAssembly.instantiate(b64(KRAKEN.screen), {}).then(({ instance: { exports: x } }) => {
+WebAssembly.instantiate(b64(KRAKEN.screens[model.id]), {}).then(({ instance: { exports: x } }) => {
   const text = s => { const m = new Uint8Array(x.memory.buffer, x.text_in(), 16); m.fill(0); [...s].slice(0, 12).forEach((c, i) => { m[i] = c.charCodeAt(0) & 127; }); };
   const screens = [...document.querySelectorAll(".lcd")].map(c => c.getContext("2d"));
   /* the real county map, and made-up repeaters around the sample position */
   fetch("../static/data/counties.bin").then(r => r.arrayBuffer()).then(b => {
-    const a = packAtlas({ counties: new Uint8Array(b), reps: KRAKEN.sampleReps.map(repeater), sats: sampleSats(Date.now()) }).data;
-    if (a.length <= x.atlas_size()) { new Uint8Array(x.memory.buffer, x.atlas_in(), a.length).set(a); x.atlas_ready(); }
+    const a = packAtlas({ counties: new Uint8Array(b), reps: KRAKEN.sampleReps.map(repeater), sats: sampleSats(Date.now()), places: k5 ? KRAKEN.samplePlaces : null }).data;
+    if (a.length <= x.atlas_size()) { new Uint8Array(x.memory.buffer, x.atlas_in(), a.length).set(a); x.atlas_ready(); setTime(); }
   }).catch(e => log("map: " + e.message));
   let t0 = Date.now(), calling = false, held = false, last = -1;
   /* Once a second, what a GPS receiver would send: the real time, and a sample position. */
   let sunny = true, sent = 0;
   const say1 = t => { let c = 0; for (const k of t) c ^= k.charCodeAt(0); for (const k of "$" + t + "*" + c.toString(16).toUpperCase().padStart(2, "0") + "\r\n") x.gps(k.charCodeAt(0)); };
+  const setTime = () => { if (k5) { const s = Math.floor(Date.now() / 1000) - 946684800; x.clock(Math.floor(s / 86400), s % 86400, zoneRow()); } };
   const sky = () => {
     const now = new Date(), sec = Math.floor(now / 1000);
-    if (!x.gps_on() || sec === sent) return;
+    if (k5 || !x.gps_on() || sec === sent) return;
     sent = sec;
     const t = now.toISOString(), hms = t.slice(11, 19).replace(/:/g, "") + ".000", at = "3906.0000,N,09434.8000,W";
     say1(sunny ? "GNGGA," + hms + "," + at + ",1,11,0.9,277.0,M,-28.0,M,," : "GNGGA,,,,,,0,00,25.5,,,,,,");
@@ -33,7 +40,7 @@ WebAssembly.instantiate(b64(KRAKEN.screen), {}).then(({ instance: { exports: x }
     x.seconds(s); x.tick(performance.now()); sky();
     if (w === 3 && s >= 180) x.timeout();
     if (calling && w !== 2) call(false);
-    const img = new ImageData(new Uint8ClampedArray(x.memory.buffer, x.draw(), 148 * 128 * 4), 148, 128);
+    const img = new ImageData(new Uint8ClampedArray(x.memory.buffer, x.draw(), W * 128 * 4), W, 128);
     for (const c of screens) c.putImageData(img, 0, 0);
     $("lcd").style.filter = ["brightness(0)", "brightness(.35)", ""][x.light()];
     if (w !== last) { last = w; $("lcd").setAttribute("aria-label", "Kraken, " + names[w] + " screen"); }
@@ -55,11 +62,11 @@ WebAssembly.instantiate(b64(KRAKEN.screen), {}).then(({ instance: { exports: x }
     if (!n) { say("me", "The codeplug editor's list is empty.", "bad"); return false; }
     talk(false); call(false); x.clear();
     for (let i = 0; i < 10; i++) { const [z, list] = src[i] || ["ZONE " + (i + 1), []]; text(z); x.add_zone(i); for (const [name, rx, tx, tone, flags] of list) { text(name); x.add_chan(i, rx, tx, tone, flags || 0); } }
-    x.start(mine ? -1 : 1, 0); x.hours(-Math.max(new Date(2027, 0, 1).getTimezoneOffset(), new Date(2027, 6, 1).getTimezoneOffset()) / 60); x.press(3); paint();
+    x.start(mine ? -1 : 1, 0); x.hours(-Math.max(new Date(2027, 0, 1).getTimezoneOffset(), new Date(2027, 6, 1).getTimezoneOffset()) / 60); setTime(); x.press(3); paint();
     say("me", mine ? "Showing your " + n + " channels." : "Showing sample channels.", mine ? "ok" : "");
     return true;
   };
-  document.querySelectorAll("[data-k]").forEach(b => { b.onclick = () => press(+b.dataset.k); });
+  document.querySelectorAll("[data-k]").forEach(b => { b.onclick = () => +b.dataset.k === 99 && x.where() !== 22 ? 0 : press(k5 && x.where() === 22 && /^\d$/.test(b.textContent) ? 19 + +b.textContent : +b.dataset.k); });
   const p = $("ptt");
   p.onpointerdown = e => { p.setPointerCapture(e.pointerId); talk(true); };
   p.onpointerup = p.onpointercancel = p.onlostpointercapture = p.onblur = () => talk(false);

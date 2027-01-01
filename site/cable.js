@@ -82,15 +82,15 @@ function scramble(page, key) {
   return page.map((b, i) => { const x = k[i % 4]; return b === 0 || b === 255 || b === x || b === (x ^ 255) ? b : b ^ x; });
 }
 
-function checkImage(img) {
-  if (!img.length || img.length > APP_MAX) throw new Error("That file is the wrong size for this radio.");
+function checkImage(img, max = APP_MAX) {
+  if (!img.length || img.length > max) throw new Error("That file is the wrong size for this radio.");
   const sp = u32(img, 0), go = u32(img, 4), size = Math.ceil(img.length / PAGE) * PAGE;
   if (sp <= 0x20000000 || sp > 0x20010000 || !(go & 1) || go < 0x08001000 || go >= 0x08001000 + size)
     throw new Error("That file is not a program for this radio.");
 }
 
-function packages(img) {
-  checkImage(img);
+function packages(img, max) {
+  checkImage(img, max);
   const n = Math.ceil(img.length / PAGE), full = new Uint8Array(n * PAGE).fill(255), count = Math.max(n, 2), out = [];
   full.set(img);
   for (let i = 0; i < n; i++) {
@@ -154,8 +154,8 @@ async function catchLoader(cable, seconds, stop) {
   return false;
 }
 
-async function load(cable, img, progress) {
-  const { count, pages } = packages(img);
+async function load(cable, img, progress, max) {
+  const { count, pages } = packages(img, max);
   for (let t = 0; ; t++) {
     try {
       await tell(cable, 1, 0, ascii("BOOTLOADER"));
@@ -181,9 +181,9 @@ function unlock(d) {                      /* its cable scramble, "CO 7"; the sam
   return d.map((b, i) => { const x = k[i % 4]; return x === 32 || b === 0 || b === 255 || b === x || b === (x ^ 255) ? b : b ^ x; });
 }
 
-async function identify(cable) {
+async function identify(cable, greeting = "PROGRAMCOLORPROU") {
   await cable.quiet(100);
-  await cable.write(ascii("PROGRAMCOLORPROU"));
+  await cable.write(ascii(greeting));
   const ack = await cable.read(1, 1500);
   if (ack[0] !== 6) return null;
   await cable.write(ascii("F"));
@@ -302,7 +302,7 @@ function settingsMatch(settings, nor) {
 async function askKraken(cable) {
   await cable.quiet(50);
   await cable.write(ascii("?"));
-  const r = show(await cable.read(240, 1500, 250)), at = r.indexOf("KRAKEN 0");
+  const r = show(await cable.read(256, 1500, 250)), at = r.indexOf("KRAKEN 0");
   return at < 0 ? null : r.slice(at).replace(/[.\s]+$/, "");
 }
 
@@ -350,6 +350,40 @@ async function sendAtlas(cable, at, data, progress, from = 64) {
   if (progress) progress(1);
 }
 
+/* A radio without GPS gets the time from the computer: days since 2000, seconds, and its row in Kraken's list of time zones. It lasts until it is switched off. */
+function zoneRow(now = new Date()) {
+  const y = now.getFullYear(), at = m => -new Date(y, m, 1).getTimezoneOffset() / 60, jan = at(0), jul = at(6), cur = -now.getTimezoneOffset() / 60;
+  if (jan >= -9 && jan <= -5 && jul === jan + 1) return -5 - jan;
+  if (jan === jul && jan === -7) return 5;
+  if (jan === jul && jan === -10) return 6;
+  return Number.isInteger(cur) && cur >= -12 && cur <= 12 ? cur + 19 : 19;
+}
+async function setClock(cable) {
+  for (let t = 0; t < 3; t++) {
+    await cable.quiet(50);
+    await cable.write(ascii("PROGRAMCOLORPROU"));
+    if ((await cable.read(1, 1500))[0] === 6) {
+      const s = Math.floor(Date.now() / 1000) - 946684800, d = Math.floor(s / 86400), r = s % 86400;
+      await cable.write(Uint8Array.of(0x54, d, d >> 8, r, r >> 8, r >> 16, zoneRow()));
+      const ok = (await cable.read(1, 1500))[0] === 6;
+      await sleep(2900);                  /* until the radio leaves the session */
+      if (ok) return true;
+    } else await sleep(1500);
+  }
+  return false;
+}
+
+/* Capsule+ on a UV-K5 Plus: it answers its own greeting, and a closing message sets it free again. */
+async function askCapsule(cable) {
+  await cable.quiet(100);
+  await cable.write(ascii("PROGRAMBF-5RH"));
+  if ((await cable.read(1, 1200))[0] !== 6) return false;
+  const body = Uint8Array.of(0x45, 0, 0, 0, 0), c = crc16(body);
+  await cable.write(join([0xA6], body, [c >> 8, c & 255]));
+  await cable.quiet(300);
+  return true;
+}
+
 /* ---- the backup file: a plain ZIP ---- */
 
 const CRC32 = Uint32Array.from({ length: 256 }, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xEDB88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
@@ -381,4 +415,4 @@ function unzip(d) {                       /* our own backup files only: stored, 
   return out;
 }
 
-if (typeof module !== "undefined") module.exports = { Cable, packages, frame, zip, unzip, crc16, unlock, catchLoader, load, identify, readSettings, writeChanges, hello, readAll, settingsMatch, askKraken, sendAtlas, readAtlas, CHANNELS, SETTINGS };
+if (typeof module !== "undefined") module.exports = { Cable, packages, frame, zip, unzip, crc16, unlock, catchLoader, load, identify, readSettings, writeChanges, hello, readAll, settingsMatch, askKraken, zoneRow, setClock, askCapsule, sendAtlas, readAtlas, CHANNELS, SETTINGS };

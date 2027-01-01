@@ -12,6 +12,14 @@ static const uint16_t start[][2] = {
     { 0x7D, 0xE952 }, { 0x48, 0xB3BF }, { 0x1F, 0x5454 }, { 0x3E, 0xA037 }, { 0x77, 0x88EF }, { 0x4F, 0x3732 }, { 0x26, 0x13A0 },
 };
 
+#ifdef K5PLUS                            /* what Baofeng's firmware for that board has instead */
+#define DEVIATION 0x04E0
+#define PA_OFF 0x007F
+#else
+#define DEVIATION 0x04D2
+#define PA_OFF 0x0000
+#endif
+
 #define RX_ON 0xBFF1                     /* receiver on; every transmit bit (1, 2, 3) is zero */
 #define TX_ON 0xC1FE
 
@@ -70,9 +78,9 @@ void rf_init(void)
     rf_write(0x00, 0x8000);
     rf_write(0x00, 0x0000);
     for (unsigned i = 0; i < sizeof start / sizeof *start; i++) rf_write((uint8_t)start[i][0], start[i][1]);
-    rf_write(0x40, (uint16_t)((rf_read(0x40) & 0xF000) | 0x04D2));
+    rf_write(0x40, (uint16_t)((rf_read(0x40) & 0xF000) | DEVIATION));
     rf_write(0x7D, (uint16_t)(0xE940 | mic));
-    rf_write(0x36, 0x0000);              /* power amplifier bias: none */
+    rf_write(0x36, PA_OFF);              /* power amplifier bias: none */
     rf_write(0x47, 0x6040);              /* sound off */
 }
 
@@ -179,7 +187,7 @@ int rf_send(const chan_t *c)
     board_audio(0);
     rf_write(0x47, 0x6040);
     board_path(PATH_NONE);
-    rf_write(0x36, 0x0000);
+    rf_write(0x36, PA_OFF);
     rf_write(0x37, 0x1D0F);
     rf_write(0x30, 0x0000);
     rf_write(0x38, (uint16_t)f);
@@ -207,7 +215,7 @@ int rf_send(const chan_t *c)
 
 void rf_send_end(void)
 {
-    rf_write(0x36, 0x0000);              /* the amplifier first, then its path, then the carrier */
+    rf_write(0x36, PA_OFF);              /* the amplifier first, then its path, then the carrier */
     board_path(PATH_NONE);
     rf_write(0x30, 0x0000);
     rf_write(0x51, 0x0000);

@@ -17,6 +17,9 @@ const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag)
 const niceDate = d => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 let model = KRAKEN.models[0];
 try { model = KRAKEN.models.find(m => m.id === localStorage.getItem("kraken-radio")) || model; } catch (e) { /* private window */ }
+/* Parts of a page for one radio only: data-for="k5plus" */
+const fitModel = () => document.querySelectorAll("[data-for]").forEach(e => { e.hidden = e.dataset.for !== model.id; });
+fitModel();
 $("rel").textContent = "v" + model.version + ", " + niceDate(model.date);
 $("navb").onclick = () => { const o = $("nav").classList.toggle("open"); $("navb").setAttribute("aria-expanded", o); };
 async function counts() {

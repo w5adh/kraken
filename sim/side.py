@@ -21,9 +21,10 @@ for b in ("m0", "m4"):
     assert shot(b, "same") == shot(b, "single"), b
     assert shot(b, "still") == shot(b, "still2") and top(b, "still") != top(b, "scan"), b
 for f in glob.glob("build/sim/*.ppm"):
+    if os.path.basename(f).startswith("k5_"): continue                            # all of that radio's screen shows
     if os.path.getmtime(f) < os.path.getmtime("build/kraken.bin"): continue       # left from an older build
     d = open(f, "rb").read()[-160 * 128 * 3:]
     for y in range(128):
         row = d[y * 480 + 444:y * 480 + 480]
-        assert row == row[:3] * 12 == d[:3] * 12, (f, y, "drawn under the frame")
+        assert row == row[:3] * 12 == d[y * 480:y * 480 + 3] * 12, (f, y, "drawn under the frame")
 print("side keys: single watch heard one side only, dual watch both, and scan started and stopped; nothing was drawn under the frame")

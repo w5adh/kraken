@@ -22,17 +22,25 @@ async function connect() {
   try { await c.open(); } catch (e) { throw new Error("The port would not open. Close any other radio program or tab that uses it, then try again."); }
   cable = c;
 }
-/* What is running on the radio: "kraken", "backup", "stock", or an error that says why not. */
+/* What is running on the radio: "kraken", "plus" (Capsule+), "backup", "stock", or an error that says why not. */
 async function who() {
   const k = await askKraken(cable);
-  if (k) { log(k); return "kraken"; }
-  if (await hello(cable)) return "backup";
-  await cable.quiet(1200);
+  if (k) {
+    log(k);
+    const is = k.includes(" k5plus ") ? "k5plus" : "uv17progps";
+    if (is !== model.id) throw new Error("This radio runs Kraken for the " + (KRAKEN.models.find(m => m.id === is) || { short: "other model" }).short + ", not for the " + model.short + ". Nothing was changed. Choose the right radio at the top.");
+    return "kraken";
+  }
   let s = null;
-  for (let t = 0; t < 3 && !s; t++) s = await identify(cable);
+  if (model.id === "k5plus") {
+    s = await identify(cable, model.greeting);
+    if (!s) for (let t = 0; t < 2; t++) if (await askCapsule(cable)) return "plus";
+  } else if (await hello(cable)) return "backup";
+  await cable.quiet(1200);
+  for (let t = 0; t < 3 && !s; t++) s = await identify(cable, model.greeting);
   if (!s) throw new Error("The radio didn't answer. Check that it's on and the plug is pushed in all the way, then try again.");
   log("model " + s.model + ", " + hex(s.info));
-  if (!new RegExp(model.answers, "i").test(s.model)) throw new Error("This radio says it is \"" + s.model + "\", not a " + model.short + ". Nothing was changed. Copy the technical log if you want to report it.");
+  if (!new RegExp(model.answers, "i").test(model.id === "k5plus" ? s.model + " " + show(s.info) : s.model)) throw new Error("This radio says it is \"" + s.model + "\", not a " + model.short + ". Nothing was changed. Copy the technical log if you want to report it.");
   return "stock";
 }
 const reach = () => { if (!cable) throw new Error("Connect the radio first."); };
@@ -46,7 +54,7 @@ $("model").onchange = async () => {
   model = KRAKEN.models.find(m => m.id === $("model").value) || model;
   try { localStorage.setItem("kraken-radio", model.id); } catch (e) { /* private window */ }
   $("rel").textContent = "v" + model.version + ", " + niceDate(model.date);
-  changed(); gates();
+  fitModel(); changed(); gates();
 };
 $("nope").hidden = can;
 window.addEventListener("beforeunload", e => { if (busy) e.preventDefault(); });

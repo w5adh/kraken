@@ -1,4 +1,5 @@
 #include "gfx.h"
+#include "art.h"
 
 uint16_t gfx_buf[LCD_W * STRIP_H];
 static int top;
@@ -124,11 +125,15 @@ int gfx_text(const font_t *f, int x, int y, uint16_t c, const char *s)
         const glyph_t *g = glyph(f, *s);
         int a, b;
         rows(y + g->y, g->h, &a, &b);
+        if (a >= b) { x += g->adv; continue; }
+        uint32_t from = (g->off + (uint32_t)(a - y - g->y) * g->w) >> 1;
+        ART_ROOM(room, 256);
+        const uint8_t *bits = art(f->bits + from, ((b - a) * g->w + 3) >> 1, room);
         for (; a < b; a++) {
             idle();
-            uint32_t n = g->off + (uint32_t)(a - y - g->y) * g->w;
+            uint32_t n = g->off + (uint32_t)(a - y - g->y) * g->w - from * 2;
             for (int i = 0; i < g->w; i++, n++) {
-                int v = f->bits[n >> 1];
+                int v = bits[n >> 1];
                 v = n & 1 ? v & 15 : v >> 4;
                 if (v) gfx_px(x + g->x + i, a, v + 1, c);
             }
@@ -155,8 +160,10 @@ void gfx_mask(int x, int y, int w, int h, const uint8_t *bits, uint16_t c)
     for (; a < b; a++) {
         idle();
         uint32_t n = (uint32_t)((a - y) * w);
+        ART_ROOM(room, 80);
+        const uint8_t *row = art(bits + (n >> 1), (w + 3) >> 1, room);
         for (int i = 0; i < w; i++, n++) {
-            int v = bits[n >> 1];
+            int v = row[(n >> 1) - ((uint32_t)((a - y) * w) >> 1)];
             v = n & 1 ? v & 15 : v >> 4;
             if (v) gfx_px(x + i, a, v + 1, c);
         }

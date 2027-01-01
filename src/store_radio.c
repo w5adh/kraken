@@ -131,6 +131,10 @@ void store_set_lock(int z, int n, int on)
 
 uint32_t store_baofeng(uint32_t a)
 {
+#ifdef K5PLUS
+    (void)a;
+    return 0;                                             /* this radio keeps other things there */
+#else
     int size = a == 0x8000 ? 0x42 : 0x60, most = a == 0x8000 ? 61 : 42, i = 0;
     uint8_t b[16];
     uint16_t c = 0;
@@ -145,11 +149,18 @@ uint32_t store_baofeng(uint32_t a)
     }
     nor_read(a + (uint32_t)size - 2, b, 2);
     return c == (b[0] | b[1] << 8) ? a : 0;
+#endif
 }
 
 /* ---- Kraken's own settings ---- */
 
+#ifdef K5PLUS
+#define LOG 0x1EF000                                      /* a block of Kraken's own: whatever was there may go */
+#define APART 0
+#else
 #define LOG 0xC000
+#define APART 100
+#endif
 #define LINE 160
 #define LINES 25
 
@@ -193,8 +204,14 @@ void store_recall(ui_t *u)
     uint8_t z = 255;
     if (was) nor_read(was + 0x3B, &z, 1);                 /* the time zone set in Baofeng's menu or software */
     u->tz = (uint8_t)ui_zone_from(z > 24 ? 99 : z - 12);
+#ifdef K5PLUS
+    u->tz = 1;                                            /* US Central, until it is chosen or the website sends it */
+#endif
     if (was) { nor_read(was, &z, 1); if (z && z < 10) u->squelch = z; }   /* and the squelch level */
-    if (first) { if (!blank(LOG, 4096)) at = -2; return; }
+#ifndef K5PLUS
+    if (first && !blank(LOG, 4096)) at = -2;
+#endif
+    if (first) return;
     for (int i = 0; i < 32; i++) locked[i] = kept.locked[i];
     if (kept.theme < THEMES) u->theme = u->saved_theme = kept.theme;
     u->gps_off = kept.gps_off == 1;
@@ -235,7 +252,7 @@ void store_keep(const ui_t *u)
     l.wake = (uint8_t)(u->wake + 1);
     l.lat = kept.lat;
     l.lon = kept.lon;
-    if (u->placed && ((!l.lat && !l.lon) || apart(l.lat, l.lon, u->lat, u->lon, 0) > 100)) { l.lat = u->lat; l.lon = u->lon; }
+    if (u->placed && ((!l.lat && !l.lon) || apart(l.lat, l.lon, u->lat, u->lon, 0) > APART)) { l.lat = u->lat; l.lon = u->lon; }
     for (int i = 0; i < 2; i++) { l.zone[i] = u->zone[i]; l.chan[i] = u->chan[i]; }
     for (int i = 0; i < 32; i++) l.locked[i] = locked[i];
     l.check[0] = sum(&l);

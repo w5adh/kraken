@@ -81,6 +81,15 @@ static int finish(ui_t *u, uint32_t now) /* the code or the tone is in: say so *
 
 int guard_poll(ui_t *u, uint32_t now)
 {
+    if (u->trial == 1) {                 /* the alarm, to hear what it is like */
+        u->trial = 2;
+        if (g.stage == OFF) rf_guard(freq_of(g.best)); else if (g.stage > SURVEY) rf_data_off();
+        g.stage = SIREN;
+        g.loud = 1;
+        g.t0 = now;
+        u->storm_say = 1;
+        return 1;
+    }
     if (g.stage == OFF) {
         if (!u->storm) { g.surveyed = 0; u->wx_meter = 0; return 0; }
         if ((int32_t)(now - g.next) < 0) return 0;
@@ -127,7 +136,7 @@ int guard_poll(ui_t *u, uint32_t now)
             rf_tone(0);
             rf_guard(freq_of(g.best));
             g.stage = VOICE;
-            if (!u->storm_say) return leave(now + 15000);
+            if (!u->storm_say || (u->trial && !u->wx_meter)) { u->storm_say = 0; return leave(now + 15000); }
             c.rx = freq_of(g.best);
             rf_sound(&c, 1);
             u->storm_say = 2;

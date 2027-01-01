@@ -27,6 +27,12 @@ static void show(void)
 /* Raw codes to what they do, settled by pressing each one in the original 1.03 firmware. */
 static int meaning(int raw)
 {
+#ifdef K5PLUS
+    if (ui.screen == SC_SET && raw >= 6 && raw <= 16 && raw != 9) {      /* the digits themselves */
+        static const uint8_t d[11] = { 1, 2, 3, 0, 4, 5, 6, 0, 7, 8, 9 };
+        return KEY_DIGIT + d[raw - 6];
+    }
+#endif
     switch (raw) {
     case 2: return KEY_OK;                                /* green */
     case 3: return KEY_UP;
@@ -38,6 +44,11 @@ static int meaning(int raw)
     case 13: return KEY_AB;                               /* 0: the listen-only lock, GPS on or off, empty the list */
     case 1: return KEY_SCAN;                              /* SK1, the flashlight key in the original */
     case 0: return KEY_WATCH;                             /* SK2 */
+#ifdef K5PLUS
+    case 18: return KEY_SIDE;
+    case 19: return KEY_ZONES;
+    case 20: return KEY_SCOPE;
+#endif
     default: return -1;
     }
 }
@@ -93,6 +104,40 @@ static char *add_n(char *p, uint32_t v, uint32_t base)
 
 static int board, found;
 
+#ifdef K5PLUS
+void link_clock(uint32_t day, uint32_t sec, uint8_t tz)
+{
+    if (tz < ZONES_TIME) ui.tz = tz;
+    if (sec >= 86400) return;
+    ui.day = (uint16_t)day;
+    ui.utc = sec;
+    ui.utc_at = clock_ms();
+    ui.timed = 1;
+}
+
+/* The lettering is in the memory chip. Until the website has put it there, and after an update that changed it, there is nothing to
+ * write with, so the screen shows a note that is a picture. */
+#include "note.inc"
+__attribute__((section(".art_head"), used)) const uint32_t art_head[4] = { 0x54524B4B, ART_ID, 0, 0 };
+extern const uint32_t art_head[4];
+static int art_there(void)
+{
+    uint32_t h[2];
+    nor_read(0x1F0000, h, 8);
+    return h[0] == 0x54524B4B && h[1] == ART_ID;
+}
+static void art_note(void)
+{
+    for (int y = 0; y < LCD_H; y += STRIP_H) {
+        gfx_strip(y);
+        gfx_clear(themes[0].bg);
+        for (int r = 0; r < NOTE_H; r++) for (int x = 0; x < NOTE_W; x++)
+            if (note[r * ((NOTE_W + 7) / 8) + x / 8] >> (x & 7) & 1) gfx_px((LCD_W - NOTE_W) / 2 + x, (LCD_H - NOTE_H) / 2 + r, 16, themes[0].acc);
+        lcd_window(0, y, LCD_W, STRIP_H);
+        lcd_pixels(gfx_buf, LCD_W * STRIP_H);
+    }
+}
+#else
 static uint32_t gps_bytes, gps_good;
 
 /* Two messages a second are all Kraken needs, so anything else is a sign that the receiver has just started. */
@@ -109,6 +154,8 @@ static void gps(uint32_t now)
         if (k == 1 && now - asked > 5000) { asked = now; board_gps_say(only); }
     }
 }
+
+#endif
 
 /* A lithium battery's charge from its voltage: two cells, lightly loaded. */
 static int percent(int mv)
@@ -142,7 +189,7 @@ const char *link_facts(void)
 {
     static char s[256];
     static const uint8_t regs[] = { 0x00, 0x30, 0x38, 0x39, 0x67, 0x0C };
-    char *p = add(s, "KRAKEN 0.11.0 board M");
+    char *p = add(s, "KRAKEN 0.12.0 board M");
     p = add_n(p, board == BOARD_M4 ? 4 : 0, 10);
     p = add(p, " mhz ");
     p = add_n(p, board_mhz(), 10);
@@ -154,12 +201,21 @@ const char *link_facts(void)
     for (unsigned i = 0; i < sizeof regs; i++) { *p++ = ' '; p = add_n(p, rf_read(regs[i]), 16); }
     p = add(p, " key ");
     p = add_n(p, (uint32_t)(board_key() + 1), 10);
+#ifdef K5PLUS
+    p = add(p, " k5plus art ");
+    p = add_n(p, (uint32_t)art_there(), 10);
+    p = add(p, " places ");
+    p = add_n(p, atlas_places, 10);
+    p = add(p, " time ");
+    p = add_n(p, ui.timed, 10);
+#else
     p = add(p, " gps ");
     p = add_n(p, gps_bytes, 10);
     *p++ = ' ';
     p = add_n(p, gps_good, 10);
     *p++ = ' ';
     p = add_n(p, ui.gps_fix, 10);
+#endif
     p = add(p, " mv ");
     p = add_n(p, ui.volts, 10);
     p = add(p, " atlas ");
@@ -182,6 +238,19 @@ void kraken_main(void)
     board_init(board);
     lcd_init();
     ui_init(&ui);
+#ifdef K5PLUS
+    if (!art_there()) {
+        art_note();
+        lcd_on();
+        board_backlight(LIGHT_ON);
+        for (;;) {
+            uint32_t now = clock_ms();
+            board_service();
+            power_switch(now);
+            if (link_poll(now) == 2) board_restart();
+        }
+    }
+#endif
     ui.battery = ui.hour = UNKNOWN;
     for (int i = 0; i < LCD_H / STRIP_H; i++) show();
     lcd_on();
@@ -197,6 +266,9 @@ void kraken_main(void)
     if (store_count(ui.zone[1]) > 1) ui.chan[1] = 1;
     ui.no_channels = !found;
     store_recall(&ui);
+#ifdef K5PLUS
+    ui_first_place(&ui);
+#endif
     while (clock_ms() < 1800) board_service();
     ui.screen = SC_HOME;
 
@@ -224,7 +296,9 @@ void kraken_main(void)
         ui_tick(&ui, now);
         static uint8_t torch;
         if (torch != ui.torch) { torch = ui.torch; board_torch(torch); }
+#ifndef K5PLUS
         gps(now);
+#endif
         battery(now);
         if (found) radio_poll(&ui, now);
         if (ui.screen == SC_TX || ui.screen == SC_RX) changed = now;

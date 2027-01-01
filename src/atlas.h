@@ -5,7 +5,11 @@
 #include <stdint.h>
 
 #define ATLAS 0x14C000u                                   /* blank in the radio that was read, and past anything Baofeng uses it for */
+#ifdef K5PLUS
+#define ATLAS_END 0x1EF000u                               /* then Kraken's settings, and its lettering from 0x1F0000 */
+#else
 #define ATLAS_END 0x1FF000u
+#endif
 #define NEAR_N 24
 
 typedef struct {
@@ -19,6 +23,8 @@ typedef struct { uint16_t id, tenths; int16_t bearing; } near_t;      /* tenths 
 extern void (*atlas_idle)(void);                          /* called often while looking, if set: the GPS sends a byte every millisecond */
 int atlas_open(void);                                     /* 1 = there is one */
 extern uint16_t atlas_day, atlas_counties, atlas_reps, atlas_sats;     /* how many, and the day it was made, since 2000 */
+extern uint8_t atlas_places;                              /* places of your own, for a radio without GPS */
+void atlas_place(int i, char *name, int32_t *lat, int32_t *lon);       /* name: 13 letters with its end */
 void atlas_rep(int i, rep_t *r);
 void atlas_sat(int i, void *out, int n);
 

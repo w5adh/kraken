@@ -9,13 +9,14 @@ async function checked(mcu) {
 }
 const ascii2 = b => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s; };
 const UNKNOWN = "This radio's firmware is one Kraken hasn't been checked against, and its parts may be wired differently, so installing is off. The backup is good. Open an issue on the GitHub page to get this version checked. Don't post the backup there: it holds your channels.";
+const k5 = () => model.id === "k5plus";      /* no backup tool for it, and its lettering goes in the memory chip */
 let settings = null, proof = null, backedUp = false, wasKraken = false;
 gates = () => {
-  const agreed = [...document.querySelectorAll(".agree")].every(x => x.checked), at = (id, on) => { $(id).inert = busy ? id !== running : !on; };
+  const agreed = [...document.querySelectorAll(".agree")].every(x => x.checked || x.closest("[hidden]")), at = (id, on) => { $(id).inert = busy ? id !== running : !on; };
   at("s1", can && agreed);
   at("s2", can && agreed && mode === "stock");
   at("s3", can && agreed && (mode === "stock" && settings || mode === "backup"));
-  at("s4", can && agreed && (mode === "kraken" || mode === "loader" || (mode === "backup" || mode === "stock") && backedUp));
+  at("s4", can && agreed && (mode === "kraken" || mode === "loader" || mode === "plus" || mode === "stock" && k5() && settings || (mode === "backup" || mode === "stock") && backedUp));
   $("bIns").textContent = mode === "kraken" ? "Update Kraken" : "Install Kraken";
   $("bBack").disabled = busy || !can || !agreed || !$("aBack").checked || !$("fBack").files.length;
   $("model").disabled = busy;
@@ -27,22 +28,26 @@ $("bCon").onclick = () => job("m1", async () => {
   say("m1", "Asking the radio what it is.");
   mode = await who();
   wasKraken = mode === "kraken";
-  say("m1", { kraken: "Kraken is already on this radio. Go to step 4 to update it.", backup: "The backup tool is running. Go to step 3.", stock: "This is a " + model.short + " with Baofeng's firmware. Go to step 2." }[mode], "ok");
+  say("m1", { kraken: "Kraken is already on this radio. Go to step 4 to update it.", backup: "The backup tool is running. Go to step 3.", stock: "This is a " + model.short + " with Baofeng's firmware. Go to step 2.",
+    plus: "This radio runs Capsule+. Go to the install step. Your channels stay, but zones made in Capsule+ don't. To keep those, save them in the Capsule+ channel editor first." }[mode], "ok");
 });
 $("bStuck").onclick = () => job("m1", async () => {
   await connect();
   settings = null; backedUp = false;
-  say("m1", "Switch the radio off, then on. Waiting up to a minute.");
-  if (await hello(cable)) { mode = "backup"; return say("m1", "The backup tool is running. Go to step 3.", "ok"); }
+  say("m1", k5() ? model.power + " Waiting up to a minute." : "Switch the radio off, then on. Waiting up to a minute.");
+  if (!k5() && await hello(cable)) { mode = "backup"; return say("m1", "The backup tool is running. Go to step 3.", "ok"); }
   if (!await catchLoader(cable, 60)) throw new Error("The radio's loader wasn't seen, and nothing was changed. Check the plug and try again.");
   if (!confirm("The loader can't say which radio it is. Is this the " + model.name + " you were working on?")) throw new Error("Stopped. Switch the radio off and on to leave update mode.");
   mode = "loader";
-  say("m1", "The loader is waiting. Go to step 4 to install Kraken.", "ok");
+  say("m1", "The loader is waiting. Go to the install step.", "ok");
 });
 $("bSet").onclick = () => job("m2", async () => {
   reach();
   if (await who() !== "stock") throw new Error("The radio changed since step 1. Connect again.");
-  settings = await readSettings(cable, bar("p2"));
+  if (k5()) {                              /* Baofeng's firmware on this radio doesn't give out everything: what it does give is kept */
+    settings = await readSettings(cable, bar("p2"), [[0, 0x8040]]);
+    for (const r of [[0xA000, 0x2C0], [0xF000, 0x280]]) try { settings.push(...await readSettings(cable, null, [r])); } catch (e) { log("not given out: " + r[0].toString(16)); if (r[0] === 0xA000) settings.push({ start: r[0], data: new Uint8Array(r[1]).fill(255) }); }
+  } else settings = await readSettings(cable, bar("p2"));
   const n = plugFrom(settings).reduce((k, z) => k + z.ch.filter(Boolean).length, 0);
   save(model.id + "-channels-" + day() + ".json", JSON.stringify(pack(plugFrom(settings), settings, model.id)), "application/json");
   say("m2", "Saved " + n + " channels. Check that the file is in your downloads, then go to step 3.", "ok");
@@ -50,7 +55,7 @@ $("bSet").onclick = () => job("m2", async () => {
 $("bStop").onclick = $("bStop4").onclick = () => { stopped = true; };
 
 async function enter(id, stop) {
-  say(id, "Now switch the radio off, then on. Waiting up to two minutes.");
+  say(id, k5() ? "Now: " + model.power + " Waiting up to two minutes." : "Now switch the radio off, then on. Waiting up to two minutes.");
   $(stop).hidden = false;
   const ok = await catchLoader(cable, 120, () => stopped);
   $(stop).hidden = true;
@@ -121,15 +126,30 @@ $("bIns").onclick = () => job("m4", async () => {
   } else if (!await catchLoader(cable, 1)) await enter("m4", "bStop4");
   mode = "loader";
   say("m4", "Installing. Don't touch the cable or the switch.");
-  await load(cable, img, bar("p4"));
+  await load(cable, img, bar("p4"), model.limit);
   await sleep(3500);
   let k = null;
   for (let t = 0; t < 5 && !k; t++) k = await askKraken(cable);
   if (!k) return say("m4", "Kraken was written, but it doesn't answer. Switch the radio off and on. If the screen stays dark, press \"The screen stays dark\" in step 1 and install again, then send the technical log.", "bad");
   log(k);
   mode = "kraken";
+  if (k5()) {
+    if (!k.includes(" k5plus ")) throw new Error("Something other than Kraken for the UV-K5 Plus answered. Send the technical log.");
+    if (k.includes(" art 0")) {
+      say("m4", "Kraken is in. Sending its lettering and pictures.");
+      await sendAtlas(cable, 0x1F0000, b64(KRAKEN.files[model.id].art), bar("p4"));
+      say("m4", "Sent. Waiting for the radio to restart.");
+      await sleep(6500);
+      k = null;
+      for (let t = 0; t < 5 && !k; t++) k = await askKraken(cable);
+      if (!k || k.includes(" art 0")) throw new Error("The lettering didn't arrive whole. Kraken itself is fine: press Install again.");
+      log(k);
+    }
+    say("m4", "Setting the clock.");
+    if (!await setClock(cable)) log("the clock was not set");
+  }
   const n = (k.match(/channels (\d+)/) || [])[1];
-  say("m4", "Kraken is running and found " + n + " channels. Go to step 5.", "ok");
+  say("m4", "Kraken is running and found " + n + " channels. " + (k5() ? "Now send your places and the map on the Places page." : "Go to step 5."), "ok");
   await report(wasKraken);
   wasKraken = true;
 });

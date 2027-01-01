@@ -16,6 +16,8 @@ runs = {
     "other": ["same %d 14000 0 %s" % (WX, text("SVR", "006037")), *["hear %d 0" % t for t in range(15000, 40000, 1700)], "shot 36000 st_quiet", "end 41000"],
     "test": ["same %d 14300 0 %s" % (WX, text("RWT", "040087", "040051")), *["hear %d 0" % t for t in range(15000, 37500, 1700)], press(GREEN, 36000), press(DOWN, 36200), press(DOWN, 36400), press(DOWN, 36600), press(GREEN, 36800), "shot 37500 st_test",
              press(ZERO, 38000), "hear 39000 %d" % WX, "shot 39100 st_listen", "end 41000"],
+    "trial": ["key 6 11000 11060", *[press(k, t) for k, t in ((GREEN, 11500), (DOWN, 11700), (DOWN, 11900), (DOWN, 12100), (GREEN, 12300))], press(6, 13000), "hear 15000 2", "shot 15200 st_trial", press(DOWN, 16000), "hear 17000 %d" % WX,
+              press(BLUE, 18000), "shot 18500 st_trial_done", "hear 19000 0", "same %d 24000 0 %s" % (WX, text("FFW", "040087")), "hear 36000 2", "shot 36200 st_then", "end 37000"],   # the trial, then a real one
     "tone": ["same %d 14000 0 %s" % (WX, "X" * 60), "hear 27000 2", "shot 27100 st_tone", "end 30000"],             # nothing readable: the tone alone raises it
     # upside-down data: the first message teaches it, and may only be heard by its tone; the second is read
     "flip": ["same %d 14000 1 %s" % (WX, text("RWT", "040087")), press(BLUE, 33000), press(BLUE, 33300), press(BLUE, 33600), "same %d 50000 1 %s" % (WX, text("FFW", "040087")), "hear 59000 2", press(DOWN, 59500), "shot 60500 st_flip", "end 61000"],

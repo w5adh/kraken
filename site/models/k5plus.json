@@ -1,0 +1,17 @@
+{
+  "id": "k5plus",
+  "name": "Baofeng UV-K5 Plus",
+  "short": "UV-K5 Plus",
+  "protocol": "kdh",
+  "answers": "^(?!.*(UV-?17|UV-?32|DM-?32|UV-?2[12]|17L|5R ?MINI|NRFB|YP07))",
+  "version": "0.12.0",
+  "date": "2027-01-01",
+  "firmware": "../build/k5plus.bin",
+  "art": "../build/k5plus-art.bin",
+  "screen": "../build/k5plus.wasm",
+  "limit": 61440,
+  "greeting": "PROGRAMBFNORMALU",
+  "gps": false,
+  "status": "New, and not yet run on a real radio",
+  "power": "Switch it off. Hold both small side keys, switch it on, then let go. The screen stays dark."
+}

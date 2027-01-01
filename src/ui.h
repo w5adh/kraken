@@ -22,14 +22,16 @@ typedef struct {
     uint16_t bg, panel, low, line, arm, acc, hot, hotarm, hot2, text, mut;
 } theme_t;
 
-enum { SC_START, SC_HOME, SC_RX, SC_TX, SC_LOCKED, SC_MENU, SC_CHANNELS, SC_ZONES, SC_SCOPE, SC_GPS, SC_COLORS, SC_ABOUT, SC_MISSED, SC_CLOCK, SC_QUICK, SC_TUNED, SC_NEAR, SC_STORM, SC_ALERT, SC_SCREEN, SC_SATS, SC_SAT };
+enum { SC_START, SC_HOME, SC_RX, SC_TX, SC_LOCKED, SC_MENU, SC_CHANNELS, SC_ZONES, SC_SCOPE, SC_GPS, SC_COLORS, SC_ABOUT, SC_MISSED, SC_CLOCK, SC_QUICK, SC_TUNED, SC_NEAR, SC_STORM, SC_ALERT, SC_SCREEN, SC_SATS, SC_SAT, SC_SET };
 #define ALERTS 6
 #define DIM_N 6
 #define DARK_N 6
 #define ZONES_TIME 32                                     /* seven US ones, then UTC -12 to +12 */
 enum { REF_LOCK, REF_BAND, REF_TIME };                  /* locked, outside this radio's bands, talked too long */
 enum { KEY_UP, KEY_DOWN, KEY_OK, KEY_BACK, KEY_AB, KEY_PTT_ON, KEY_PTT_OFF, KEY_SCAN, KEY_WATCH,
-       KEY_QUICK, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6 };            /* 2 and 5 are Up and OK outside the quick menu */
+       KEY_QUICK, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6,
+       KEY_SIDE, KEY_ZONES, KEY_SCOPE, KEY_DIGIT };       /* the UV-K5 Plus has these: A/B, VM, BAND, and KEY_DIGIT + 0 to 9 while the time is typed */
+/* KEY_2 and KEY_5 are Up and OK outside the quick menu */
 
 #define MISSED 12
 #define SCOPE_N 48                                        /* bars in the band scope, 25 kHz apart: 1.2 MHz */
@@ -90,8 +92,13 @@ typedef struct {
     uint8_t storm_say;                                    /* 1 the siren, 2 the announcer, 0 neither */
     uint8_t alerts_n;
     alert_t alert[ALERTS];                                /* newest first */
+    alert_t kept;                                         /* what the trial alarm covers for the moment */
+    uint8_t trial;                                        /* the alarm on the screen is only a trial */
     uint8_t live;                                         /* a call is being heard */
     uint32_t scope_seen;                                  /* ms: when that signal was last there */
+#ifdef K5PLUS
+    uint8_t typed[10], typed_n;                           /* month, day, year, hour, minute, in your own time */
+#endif
 } ui_t;
 
 /* The channel store: a demo list now, the radio's own memory later. */
@@ -118,6 +125,10 @@ void ui_init(ui_t *u);
 void ui_key(ui_t *u, int key);
 void ui_heard(ui_t *u, int zone, int chan, uint32_t from, uint32_t to);  /* a call has ended */
 int ui_light(const ui_t *u);                              /* 0 dark, 1 dim, 2 bright */
+void ui_trial(ui_t *u);
+#ifdef K5PLUS
+void ui_first_place(ui_t *u);
+#endif
 int ui_alert(ui_t *u, const alert_t *a);                  /* a warning came in; 1 = sound the alarm */
 int ui_bars(int strength);                                /* 0 to 10; in radio.c */
 void ui_tick(ui_t *u, uint32_t now);                      /* call often */

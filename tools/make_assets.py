@@ -7,7 +7,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 F700, F800, FWORD, OUT = sys.argv[1:5]
-VERSION = "Version 0.2"
+VERSION = "Version 0.12.0"
 
 THEMES = {
     "Abyss": "#04121C #0D3A47 #071E2A #1D4654 #1D5666 #4FE0C6 #FF7A45 #6B3428 #FF9A70 #F2F7EE #B9D0D0",
@@ -33,13 +33,15 @@ def carray(name, data, ctype="uint8_t"):
     return "const %s %s[%d] = {\n%s\n};\n" % (ctype, name, len(data), ",\n".join(rows))
 
 
-def font(name, path, px):
+def font(name, path, px, only=None):
     f = ImageFont.truetype(path, px)
     top = f.getbbox("H")[1] - 1
     vals, glyphs = [], []
     for c in range(32, 127):
         x0, y0, x1, y1 = f.getbbox(chr(c))
         w, h = max(0, x1 - x0), max(0, y1 - y0)
+        if only and chr(c) not in only:
+            w = h = 0
         off = len(vals)
         if w and h:
             im = Image.new("L", (w, h))
@@ -149,6 +151,7 @@ def rgb565(h):
 (ww, wh), wv = word()
 c = '/* Made by tools/make_assets.py. Do not edit. Lettering: Barlow Semi Condensed and the wordmark font, both SIL OFL 1.1. */\n#include "assets.h"\n#include "ui.h"\n'
 c += font("font_name", F800, 31) + font("font_long", F800, 21) + font("font_town", F700, 16) + font("font_small", F700, 13)
+c += font("font_huge", F800, 37, "ABCDEFGHIJKLMNOPQRSTUVWXYZ19")      # the name of a weather warning
 c += carray("kraken_body", nibbles(layer(body))) + carray("kraken_dark", nibbles(layer(dark))) + carray("kraken_eye", nibbles(layer(eye)))
 c += carray("kraken_word", nibbles(wv))
 c += carray("tentacle_top", TOP, "uint16_t") + carray("tentacle_bot", BOT, "uint16_t")
@@ -165,7 +168,7 @@ h = '''/* Made by tools/make_assets.py. Do not edit. */
 #define WORD_W %d
 #define WORD_H %d
 #define TENTACLE_W 152
-extern const font_t font_name, font_long, font_town, font_small;
+extern const font_t font_name, font_long, font_town, font_small, font_huge;
 extern const uint8_t kraken_body[], kraken_dark[], kraken_eye[], kraken_word[];
 extern const uint16_t tentacle_top[], tentacle_bot[], suckers[10][3];
 #endif

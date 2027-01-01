@@ -1,10 +1,12 @@
 # Kraken
 
-New firmware for the Baofeng UV-17 Pro GPS, with a browser installer, a codeplug editor and an emulator.
+New firmware for the Baofeng UV-17 Pro GPS and UV-K5 Plus, with a browser installer, a codeplug editor and an emulator.
 
 **Site:** <https://w5adh.github.io/kraken/>
 
 **Kraken has been used on the air on one real UV-17 Pro GPS** (original firmware 1.03, Cortex-M4): its owner has received and transmitted through an FM repeater with it. Power and audio have not been measured. Storm Watch has only been checked in a simulator, never against a real warning, so never make it your only one.
+
+**The UV-K5 Plus version (5RHNRF board) has only run in a simulator so far.** It is the same program on other wiring (`k5plus/`). That radio has no GPS, so the website gives it up to eight places and the time. Its program memory is half the size, so its lettering lives in the memory chip, where the flasher puts it.
 
 Satellite tracking has only been checked in a simulator.
 
@@ -28,6 +30,8 @@ Built: satellites, Storm Watch, Near me, a screen timer, receive, dual watch, mi
 | `src/store_radio.c` | Reads the channels Baofeng's software put in the radio |
 | `src/store_demo.c` | Sample channels for the key test |
 | `src/assets.c` | Fonts, artwork and the ten color schemes, made by `tools/make_assets.py` |
+| `k5plus/`, `src/art.h` | The UV-K5 Plus: its pins, clock, screen and memory, and lettering read from the memory chip |
+| `sim/k5.py` | The UV-K5 Plus file run in the simulator: every screen, storms, satellites, talking and the cable |
 | `backup/` | A one-page tool that lets a PC read the radio's own firmware and memory chip. It writes nothing |
 | `sim/backup.py` | Checks the backup tool's answers byte for byte on both boards, and Kraken's status line |
 | `sim/radio.c` | A simulated radio that runs the real image on either board and stops if it transmits when it should not |

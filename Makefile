@@ -24,6 +24,8 @@ build/readback: sim/readback.c src/store_radio.c src/angle.c
 	gcc -O2 -Wall -Wextra -Wno-missing-field-initializers -fsanitize=address,undefined -Isrc -o $@ sim/readback.c src/store_radio.c src/angle.c
 build/kraken.wasm: web/web.c $(DEP)
 	clang --target=wasm32 -O2 -nostdlib -ffreestanding -fno-builtin -Wall -Wextra -Isrc -Wl,--no-entry -Wl,-z,stack-size=16384 -o $@ web/web.c src/ui.c src/gps.c src/dcs.c src/gfx.c src/assets.c src/angle.c src/atlas.c src/storm.c src/orbit.c
+build/k5plus.wasm: web/web.c $(DEP)
+	clang --target=wasm32 -O2 -nostdlib -ffreestanding -fno-builtin -Wall -Wextra -DK5PLUS -DKRAKEN_WEB -Isrc -Wl,--no-entry -Wl,-z,stack-size=16384 -o $@ web/web.c src/ui.c src/dcs.c src/gfx.c src/assets.c src/angle.c src/atlas.c src/storm.c src/orbit.c
 build/lookup: sim/lookup.c src/angle.c src/atlas.c src/storm.c
 	gcc -O2 -g -fsanitize=address,undefined -Wall -Wextra -Isrc -o $@ $^ -lm
 build/orbit: sim/orbit.c sim/orbit_make.js site/orbit.js src/orbit.c src/angle.c
@@ -33,7 +35,7 @@ build/orbit: sim/orbit.c sim/orbit_make.js site/orbit.js src/orbit.c src/angle.c
 build/sim/atlas.bin: sim/atlas_make.js site/orbit.js site/atlas.js site/data/counties.bin
 	mkdir -p build/sim
 	node sim/atlas_make.js $@
-site: build/kraken.bin build/backup.bin build/kraken.wasm
+site: build/kraken.bin build/backup.bin build/kraken.wasm build/k5plus.bin build/k5plus-art.bin build/k5plus.wasm
 	python3 site/build.py
 test: build/orbit build/lookup build/sim/atlas.bin build/gps_unit build/readback build/keys build/radio build/kraken.bin build/backup.bin
 	build/orbit
@@ -56,7 +58,22 @@ test: build/orbit build/lookup build/sim/atlas.bin build/gps_unit build/readback
 	python3 sim/light.py
 	python3 sim/sats.py
 	python3 sim/side.py
+test-k5: build/orbit build/radio build/k5plus.bin build/k5plus-art.bin
+	python3 sim/k5.py
 clean:
 	rm -rf build && mkdir build
 # make site     the installer page, with whatever was just built
-.PHONY: site all test clean
+.PHONY: site all test test-k5 clean
+
+# ---- the UV-K5 Plus: the same Kraken on another board; its lettering goes in the memory chip ----
+# its processor is a Cortex-M4, which runs Cortex-M0 code too: so the simulator can run the very same file
+K5FLAGS = --target=armv6m-none-eabi -mcpu=cortex-m0 -mthumb -Oz -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -Wall -Wextra -Wno-missing-field-initializers -Werror -std=gnu11 -DK5PLUS -Isrc
+ART_ID = 0x$(shell cat src/assets.c src/land.inc | sha256sum | cut -c1-8)u
+K5FLAGS += -DART_ID=$(ART_ID)
+K5SRC = $(filter-out src/board.c src/gps.c,$(SRC)) k5plus/board.c
+build/k5plus.elf: $(DEP) k5plus/board.c k5plus/k5plus.ld
+	$(CC) $(K5FLAGS) $(EXTRA) -nostdlib -fuse-ld=lld -Wl,--gc-sections -T k5plus/k5plus.ld $(K5SRC) -o $@
+build/k5plus.bin: build/k5plus.elf
+	llvm-objcopy -O binary -R .art $< $@
+build/k5plus-art.bin: build/k5plus.elf
+	llvm-objcopy -O binary -j .art $< $@

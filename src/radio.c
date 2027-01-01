@@ -176,6 +176,7 @@ void radio_poll(ui_t *u, uint32_t now)
     if (u->screen == SC_SCOPE) { scope(u, now); return; }
     if (u->tuned && u->tune_find) { pinpoint(u, now); return; }
 
+    if (u->trial == 1) { quiet(u, now); if (guard_poll(u, now)) { r.tuned = 0; return; } }
     if (!r.tuned) { go(u, u->active, now); return; }
     if ((u->single || u->tuned) && r.side != u->active) { quiet(u, now); go(u, u->active, now); return; }
     if (r.zone != u->zone[r.side] || r.chan != u->chan[r.side]) {     /* the user moved this side */

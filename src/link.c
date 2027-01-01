@@ -56,7 +56,11 @@ static int command(void)                 /* 0 = more to come, else how many byte
         board_send(out, 16);
         return 1;
     case 'M':
+#ifdef K5PLUS
+        board_send("UVK5PLS", 7);
+#else
         board_send("UV17PRO", 7);
+#endif
         return 1;
     case 'S':
         if (have < 25) return 0;
@@ -87,7 +91,12 @@ static int command(void)                 /* 0 = more to come, else how many byte
     case 'Y':
         if (have < 4) return 0;
         a = a << 8 | in[3];
-        if ((a & 63) || a < ATLAS || a >= ATLAS_END) return in[0] == 'X' ? have < 68 ? 0 : 68 : 4;
+#ifdef K5PLUS
+        if ((a & 63) || a < ATLAS || a >= 0x1FF000 || a >> 12 == ATLAS_END >> 12) return
+#else
+        if ((a & 63) || a < ATLAS || a >= ATLAS_END) return
+#endif
+            in[0] == 'X' ? have < 68 ? 0 : 68 : 4;
         if (in[0] == 'Y') {
             if (!flush()) return 4;
             for (int i = 0; i < 4; i++) out[i] = in[i];
@@ -99,6 +108,13 @@ static int command(void)                 /* 0 = more to come, else how many byte
         if (!put(a, in + 4)) return 68;
         board_send(&ack, 1);
         return 68;
+#ifdef K5PLUS
+    case 'T':                            /* the time: days since 2000 (2), seconds (3), low byte first, and a row of the zone list */
+        if (have < 7) return 0;
+        link_clock(in[1] | (uint32_t)in[2] << 8, in[3] | (uint32_t)in[4] << 8 | (uint32_t)in[5] << 16, in[6]);
+        board_send(&ack, 1);
+        return 7;
+#endif
     default:
         return 1;
     }
