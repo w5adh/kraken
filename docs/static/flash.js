@@ -1,12 +1,21 @@
 "use strict";
 {
+/* The pins differ between boards, so a first install is only offered when the original firmware in the backup is one
+ * that Kraken's wiring was checked against. The first 2 KB are left out: the backup tool sits there. */
+async function checked(mcu) {
+  if (ascii2(mcu.subarray(0x1000, 0x1000 + 90000)).includes("KRAKEN 0.") && !ascii2(mcu.subarray(0x1000, 0x1400)).includes("KRAKEN BACKUP")) return "Kraken";
+  for (const k of model.known) if (await sha(mcu.slice(0x1800, 0x1000 + k.size)) === k.sha256) return k.name;
+  return null;
+}
+const ascii2 = b => { let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return s; };
+const UNKNOWN = "This radio's firmware is one Kraken hasn't been checked against, and its parts may be wired differently, so installing is off. The backup is good. Open an issue on the GitHub page to get this version checked. Don't post the backup there: it holds your channels.";
 let settings = null, proof = null, backedUp = false, wasKraken = false;
 gates = () => {
   const agreed = [...document.querySelectorAll(".agree")].every(x => x.checked), at = (id, on) => { $(id).inert = busy ? id !== running : !on; };
   at("s1", can && agreed);
   at("s2", can && agreed && mode === "stock");
   at("s3", can && agreed && (mode === "stock" && settings || mode === "backup"));
-  at("s4", can && agreed && (mode === "kraken" || mode === "loader" || mode === "backup" && backedUp));
+  at("s4", can && agreed && (mode === "kraken" || mode === "loader" || (mode === "backup" || mode === "stock") && backedUp));
   $("bIns").textContent = mode === "kraken" ? "Update Kraken" : "Install Kraken";
   $("bBack").disabled = busy || !can || !agreed || !$("aBack").checked || !$("fBack").files.length;
   $("model").disabled = busy;
@@ -76,15 +85,23 @@ $("bBak").onclick = () => job("m3", async () => {
   const file = zip([["firmware.bin", a.mcu], ["memory.bin", a.nor], ["about.txt", ascii(about)]]);
   proof = await sha(file);
   save(model.id + "-backup-" + day() + ".zip", file, "application/zip");
-  $("lBak").hidden = false;
   say("m3", "Copied" + (match ? " and matched against step 2" : "") + ". Keep the .zip somewhere safe: it's the only copy. Now choose it here.", "ok");
 });
 $("fBak").onchange = e => job("m3", async () => {
   const f = e.target.files[0];
   if (!f) return;
-  const d = new Uint8Array(await f.arrayBuffer()), z = unzip(d);
+  const d = new Uint8Array(await f.arrayBuffer());
+  e.target.value = "";                     /* so that choosing the same file again counts */
+  const z = unzip(d);
   if (proof && await sha(d) !== proof) throw new Error("That isn't the backup just made. Choose the newest .zip in your downloads.");
   if (!z["firmware.bin"] || z["firmware.bin"].length !== FLASH || !z["memory.bin"]) throw new Error("That isn't a Kraken backup.");
+  const name = await checked(z["firmware.bin"]);
+  log("original firmware: " + (name || "not known"));
+  if (!name) throw new Error(UNKNOWN);
+  if (mode === "stock") {                  /* an earlier backup: it must be of this radio, going by the factory calibration */
+    const cal = settings && settings.find(r => r.start === 0xF000);
+    if (!cal || !same(cal.data, z["memory.bin"].subarray(0xF000, 0xF000 + cal.data.length))) throw new Error("That backup isn't from this radio. Use the button to make a new one.");
+  }
   backedUp = true;
   say("m3", "The backup is on your computer and it's good. Go to step 4.", "ok");
 });

@@ -108,7 +108,7 @@ const char *link_facts(void)
 {
     static char s[170];
     static const uint8_t regs[] = { 0x00, 0x30, 0x38, 0x39, 0x67, 0x0C };
-    char *p = add(s, "KRAKEN 0.5 board M");
+    char *p = add(s, "KRAKEN 0.6 board M");
     p = add_n(p, board == BOARD_M4 ? 4 : 0, 10);
     p = add(p, " mhz ");
     p = add_n(p, board_mhz(), 10);

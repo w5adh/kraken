@@ -188,11 +188,10 @@ static void nor_clock(int up)
 static int key_low(int bit)              /* is this column of port B held down? */
 {
     static const uint8_t t0[20] = { 255, 1, 0, 255, 9, 13, 17, 5, 8, 12, 16, 2, 7, 11, 15, 4, 6, 10, 14, 3 };
-    static const uint8_t t4[20] = { 255, 1, 0, 255, 6, 7, 8, 5, 10, 11, 12, 4, 14, 15, 16, 3, 9, 13, 17, 2 };
     uint32_t k;
     if (!on('k', &k)) return 0;
     for (int i = 0; i < 20; i++)
-        if ((m0 ? t0 : t4)[i] == k && 5 - i % 4 == bit) {
+        if (t0[i] == k && 5 - i % 4 == bit) {
             if (i < 4) return 1;
             return !(out_pins[B] >> (row0 + 3 - (i / 4 - 1)) & 1);
         }
@@ -634,12 +633,12 @@ int main(int c, char **v)
     unknown = !strcmp(v[2], "other");
     cpuid = unknown ? 0x411FC231 : m0 ? 0x410CC200 : 0x410FC241;
     prefix = v[5];
-    wr_pin = m0 ? PIN(F, 6) : PIN(B, 7);
+    wr_pin = PIN(F, 6);                                  /* the same wiring on both boards */
     vhf = PIN(CC, 13); uhf = PIN(CC, 6);
-    tx1 = m0 ? PIN(CC, 2) : PIN(A, 12); tx2 = m0 ? PIN(CC, 3) : PIN(CC, 7);
-    sel = m0 ? PIN(A, 12) : PIN(CC, 2); sw = m0 ? PIN(CC, 0) : PIN(CC, 1);
-    row0 = m0 ? 8 : 9;
-    gps_pin = m0 ? PIN(CC, 1) : PIN(CC, 0);
+    tx1 = PIN(CC, 2); tx2 = PIN(CC, 3);
+    sel = PIN(A, 12); sw = PIN(CC, 0);
+    row0 = 8;
+    gps_pin = PIN(CC, 1);
     char line[200], k[20];
     f = fopen(v[4], "r");
     while (fgets(line, sizeof line, f)) {

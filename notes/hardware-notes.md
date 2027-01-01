@@ -123,3 +123,19 @@ The receiver speaks NMEA. Baofeng's firmware sends it `$PCAS03`, a CASIC command
 ## Settings in the memory chip
 
 Baofeng's firmware keeps the VFO settings at 0x8000 and the menu settings at 0x9000 as running logs, not at fixed places. The first bytes are a row of bits, lowest first, where a cleared bit is a used record. Records start 16 bytes in: 0x42 bytes each at 0x8000, 0x60 at 0x9000, ending in a CRC-16/XMODEM, low byte first. Byte 0x3B of a 0x9000 record is the GPS time zone: 0 to 24 for UTC -12 to +12. Blocks 0xC000 and 0xD000 appear nowhere in either firmware file; Kraken keeps its own settings at 0xC000 if that block is blank.
+
+## The owner's radio: 1.03 on a Cortex-M4, read from a full backup
+
+Source: a backup made on 31 December 2026 with Kraken's own backup tool, the first Kraken code to run on a real radio. The processor ID is 410FC241, a Cortex-M4. This radio is **wired like the 1.11 (Cortex-M0) board**, not like the UV-18 Pro. Its pin setup values match the 1.11 file's for every port. So the M4 pins in the two tables that compare the boards are the UV-18 Pro's and are wrong for a UV-17 Pro GPS. Kraken 0.5 and earlier used them, and the screen would have stayed dark. Version 0.6 uses this radio's pins.
+
+| Item | Found |
+|---|---|
+| Screen write | PF6 |
+| Transmit path VHF / UHF | PC2 / PC3 |
+| Audio source, power switch, GPS power, transmit lamp | PA12, PC0, PC1, PD2 |
+| Key rows and key order | PB8-PB11, same as 1.11 |
+| Flash page size | 1 KB: loading the 1 KB backup tool left the next page whole |
+| Loader | Starts the program if its first word, masked with 2FFE0000, is 20000000. Runs the processor at 96 MHz |
+| Memory chip ID | 20 40 15, 2 MB |
+
+The missing first page was rebuilt from the UV-18 Pro 1.03 file. 21 values differ, all found in the radio's own remaining code. The result started under the radio's own loader in a simulator and showed its home screen and menu.

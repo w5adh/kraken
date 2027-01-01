@@ -15,8 +15,8 @@
 <div><button id="bSet">Save channels</button><progress id="p2" max="1" value="0" hidden></progress><p class="say" id="m2" role="status"></p></div></section>
 
 <section class="step" id="s3" inert><div><h2>3. Back up everything</h2><p>Loads a small backup tool, then copies the whole radio. <b>From here until step 4 finishes, the radio won't work and its screen stays dark.</b> The copy takes 5 to 10 minutes.</p></div>
-<div><ol><li>Press the button.</li><li>When the page asks, switch the radio off, then on. <span id="power"></span></li><li>Keep the file it saves, then choose it here to prove it's safe.</li></ol>
-<div class="row"><button class="danger" id="bBak">Load the backup tool and copy</button><button class="quiet stop" id="bStop" hidden>Stop waiting</button><label class="file" for="fBak" id="lBak" hidden>Choose the saved backup<input type="file" id="fBak" accept=".zip"></label></div>
+<div><ol><li>Press the button.</li><li>When the page asks, switch the radio off, then on. <span id="power"></span></li><li>Keep the file it saves, then choose it here to prove it's safe.</li></ol><p>Already backed up this radio here? Choose that .zip instead. You don't need to copy it again.</p>
+<div class="row"><button class="danger" id="bBak">Load the backup tool and copy</button><button class="quiet stop" id="bStop" hidden>Stop waiting</button><label class="file" for="fBak" id="lBak">Choose the saved backup<input type="file" id="fBak" accept=".zip"></label></div>
 <progress id="p3" max="1" value="0" hidden></progress><p class="say" id="m3" role="status"></p></div></section>
 
 <section class="step" id="s4" inert><div><h2>4. Install Kraken</h2><p>Takes about 15 seconds. The radio restarts by itself, and this page asks Kraken how it's doing.</p></div>

@@ -34,7 +34,7 @@ function got(bytes){
         R.flash.fill(255,0x1000+i*1024,0x1000+Math.min(i+2,120)*1024);R.flash.set(p,0x1000+i*1024);expect++;
         if(R.lose&&i===R.lose){R.lose=0;continue}
         send(frame(3,6))}
-      else if(f[1]===0x45){const s=Array.from(R.flash.subarray(0x1000,0x1000+70000),b=>String.fromCharCode(b)).join('');R.kind=s.includes('KRAKEN BACKUP 1')?'backup':s.includes('KRAKEN 0.5 board')?'kraken':'rebuilt';R.run=R.kind;R.window=performance.now()+260}
+      else if(f[1]===0x45){const s=Array.from(R.flash.subarray(0x1000,0x1000+70000),b=>String.fromCharCode(b)).join('');R.kind=s.includes('KRAKEN BACKUP 1')?'backup':s.includes('KRAKEN 0.6 board')?'kraken':'rebuilt';R.run=R.kind;R.window=performance.now()+260}
       continue}
     if(loader&&R.run==='loader'){q.shift();continue}
     if(R.run==='backup'){if(q[0]!==0x4B){q.shift();continue}if(q.length<6)return;const f=q.splice(0,6),a=f[2]|f[3]<<8|f[4]<<16,c=f[1];
@@ -42,7 +42,7 @@ function got(bytes){
       let d;if(c===105)d=[...new TextEncoder().encode('KRAKEN BACKUP 1\0'),0x41,0xC2,0x0F,0x41,0x20,0x40,0x15,0];else d=[...(c===102?R.flash:R.nor).subarray(a,a+256)];
       if(R.flaky&&c===115&&a===0x300)d[5]^=Math.random()*255|1;
       const b=[c,f[2],f[3],f[4],...d],k=cr(b);send([0x4B,0x44,...b,k>>8,k&255]);continue}
-    if(R.run==='kraken'&&q[0]===63){q.shift();send(new TextEncoder().encode('KRAKEN 0.5 board M4 mhz 96 channels 3 screen 1 chip 0 0 key 0\r\n'));continue}
+    if(R.run==='kraken'&&q[0]===63){q.shift();send(new TextEncoder().encode('KRAKEN 0.6 board M4 mhz 96 channels 3 screen 1 chip 0 0 key 0\r\n'));continue}
     if(R.run!=='stock'&&R.run!=='kraken'){q.shift();continue}
     if(q[0]===80){if(q.length<16)return;const s=String.fromCharCode(...q.splice(0,16));if(s==='PROGRAMCOLORPROU')send([6]);continue}
     if(q[0]===70){q.shift();send(new Uint8Array(16).fill(1));continue}
@@ -115,7 +115,7 @@ with sync_playwright() as pw:
     p = start(b, at="index.html")
     p.wait_for_selector("#count:not([hidden])")
     assert p.inner_text("#count") == "3 installs so far: 2 UV-17 Pro GPS, 1 uv-32", p.inner_text("#count")
-    assert "v0.5" in p.inner_text(".rel") and "2026" in p.inner_text(".rel")
+    assert "v0.6" in p.inner_text(".rel") and "2026" in p.inner_text(".rel")
     p.evaluate("document.querySelectorAll('img').forEach(i=>i.loading='eager')"); p.wait_for_load_state("networkidle")
     assert p.evaluate("[...document.images].every(i=>i.naturalWidth>0)"), "a picture is missing"
     links = p.evaluate("[...new Set([...document.querySelectorAll('a[href]')].map(a=>a.href.split('#')[0]).filter(h=>h.startsWith(location.origin)))]")
@@ -143,14 +143,26 @@ with sync_playwright() as pw:
     open(tmp + "/wrong.zip", "wb").write(open(z, "rb").read()[:-1] + b"\1")
     p.set_input_files("#fBak", tmp + "/wrong.zip"); said(p, "m3", "isn't the backup")
     assert p.evaluate("s4.inert")
+    p.set_input_files("#fBak", z); said(p, "m3", "hasn't been checked against"); assert p.evaluate("s4.inert")
+    import hashlib
+    p.evaluate("k=>{KRAKEN.models[0].known.push(k)}", {"name": "the test radio", "size": 118872, "sha256": hashlib.sha256(original[0x1800:0x1000 + 118872]).hexdigest()})
     p.set_input_files("#fBak", z); said(p, "m3", "it's good")
     p.evaluate("R.lose=20;R.fail=40")
     p.click("#bIns"); said(p, "m4", "found 3 channels", 90000)
     assert flash(p)[0x1000:0x1000 + len(kraken)] == kraken
-    assert ["POST", "/hit?model=uv17progps&version=0.5"] in p.evaluate("R.hits")
+    assert ["POST", "/hit?model=uv17progps&version=0.6"] in p.evaluate("R.hits")
     p.wait_for_function("!s4.inert"); p.click("#bIns"); p.wait_for_timeout(500); said(p, "m4", "found 3 channels", 90000)
     p.wait_for_function("R.hits.filter(h=>h[0]==='POST').length===2")
     assert p.evaluate("R.hits.filter(h=>h[0]==='POST')[1][1]").endswith("&update=1")
+    # the original again, and the backup made earlier: no second copy needed; another radio's backup is refused
+    q = start(b); agree(q); q.evaluate("k=>{KRAKEN.models[0].known.push(k)}", {"name": "the test radio", "size": 118872, "sha256": hashlib.sha256(original[0x1800:0x1000 + 118872]).hexdigest()})
+    q.evaluate("([m,n])=>{R.flash.set(m);R.nor.set(n)}", [list(original), list(a.read("memory.bin"))])
+    q.click("#bCon"); said(q, "m1", "Go to step 2"); get(q, "#bSet"); said(q, "m2", "Saved 3 channels"); assert q.evaluate("s4.inert")
+    mem = bytearray(a.read("memory.bin")); mem[0xF005] ^= 1
+    with zipfile.ZipFile(tmp + "/other.zip", "w") as o: o.writestr("firmware.bin", fw); o.writestr("memory.bin", bytes(mem))
+    q.set_input_files("#fBak", tmp + "/other.zip"); said(q, "m3", "isn't from this radio"); assert q.evaluate("s4.inert")
+    q.set_input_files("#fBak", z); said(q, "m3", "it's good"); q.click("#bIns"); said(q, "m4", "switch the radio off, then on"); q.wait_for_timeout(500); q.evaluate("R.power()"); said(q, "m4", "Kraken is running", 90000)
+    assert flash(q)[0x1000:0x1000 + len(kraken)] == kraken
     print("install: check, save, back up, prove, install and update all worked; lost and refused pages were recovered")
 
     # channels: read, edit, write only what changed

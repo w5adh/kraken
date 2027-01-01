@@ -4,7 +4,7 @@ New firmware for the Baofeng UV-17 Pro GPS, with a browser installer, a codeplug
 
 **Site:** <https://w5adh.github.io/kraken/>
 
-**Version 0.5 has never been on a radio.** Everything below was checked in a simulator only.
+**Kraken itself has never been on a radio.** Everything below was checked in a simulator only. The backup tool has run on one real UV-17 Pro GPS (firmware 1.03), and that radio's wiring is what the Cortex-M4 pins come from.
 
 Works in the simulator: receive, dual watch, missed calls, scan, band scope, transmit, GPS, a clock, zones, saved settings, listen-only locks, programming over the cable. Not built: battery reading, FM broadcast, typing in a frequency.
 
