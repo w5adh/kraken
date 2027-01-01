@@ -7,7 +7,7 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 F700, F800, FWORD, OUT = sys.argv[1:5]
-VERSION = "Version 0.13.1"
+VERSION = "Version 0.13.2"
 
 THEMES = {
     "Abyss": "#04121C #0D3A47 #071E2A #1D4654 #1D5666 #4FE0C6 #FF7A45 #6B3428 #FF9A70 #F2F7EE #B9D0D0",

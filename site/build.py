@@ -49,7 +49,7 @@ FEATURES = [
     ("sat", "Satellites", "A live globe with you, the satellite, the circle where it can be worked, and its path. Counts down to when it arrives and when it leaves, shows where to point, and corrects both frequencies as it passes."),
     ("near", "Near me", "The closest repeaters, with distance and direction, from anywhere in the US and with no phone. One press tunes one, with its offset and tone."),
     ("group", "My group", "Your radio sends your callsign and position in a short burst, and friends with Kraken see how far away you are and which way. Send it by hand, after you talk, or every five minutes. New, and not yet tried between real radios."),
-    ("fm", "FM radio", "Listen to broadcast stations while you wait. It goes quiet for a call, then comes back. Seek finds the next station, and nine fit on the number keys."),
+    ("fm", "FM radio", "Listen to broadcast stations while you wait for a call on your active channel. It goes quiet for the call, then comes back. Seek finds the next station, and nine fit on the number keys."),
     ("type", "Type a frequency", "Press the number keys on the home screen, and the radio is there. Step up and down from it, talk on it, give it an offset and a tone, or save it. On the UV-K5 Plus, V/M switches between it and your channels."),
     ("edit", "Edit channels on the radio", "Change a name, frequency, tone, power or width, add a channel to any zone, or delete one. No computer needed."),
     ("name", "Easy-to-read channel names", "The channel name gets the most room on every screen, with the frequency in smaller type below. Callsign and town names are split so both can be read."),

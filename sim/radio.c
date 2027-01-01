@@ -156,10 +156,11 @@ static int mail_due(void)                                 /* has a whole message
 static int fm_ck, fm_io, fm_n, fm_byte, fm_dir, fm_bit, fm_at = 0;
 static uint16_t fm_reg[16];
 static double fm_seek_at;
-static int fm_out = 1, fm_id;
+static int fm_out = 1, fm_id, fm_clock = 0x60, fm_skips, fm_count;      /* fm_clock: the only one it runs from; fm_skips: it misses every so many bytes */
 static int fm_stations[12], fm_stations_n;
 static uint32_t fm_status(void)
 {
+    if (!k5 && (fm_reg[2] & 0x70) != fm_clock) return (uint32_t)(fm_at ? fm_at - 760 : 0) << 16;      /* heard, but not running */
     int st = 0, done = fm_seek_at && now() > fm_seek_at + 300;
     if (done && (fm_reg[2] & 0x100)) {
         int best = 0;
@@ -190,7 +191,7 @@ static void fm_wire(int ck, int d, int was_ck, int was_d, int mine)        /* mi
     } else {
         if (++fm_bit == 8) {
             if (!fm_n) { fm_dir = fm_byte & 1; if ((fm_byte & 0xFC) != 0x20) { fm_n = -1; return; } fm_id = fm_byte >> 1 & 1; s = fm_id ? 0x58040000u : fm_status(); fm_out = 0; }
-            else if (!fm_dir) { if (!fm_id) fm_put(fm_n - 1, fm_byte & 255); fm_out = 0; }
+            else if (!fm_dir) { if (fm_skips && ++fm_count % fm_skips == 0) { fm_n = -1; return; } if (!fm_id) fm_put(fm_n - 1, fm_byte & 255); fm_out = 0; }
             else fm_out = 1;
         } else if (fm_bit == 9) { fm_bit = 0; fm_byte = 0; fm_n++; fm_out = 1; }
         if (fm_dir == 1 && fm_n && fm_bit < 8) { fm_out = (int)(s >> 31); s <<= 1; }
@@ -335,7 +336,7 @@ static void rf_clock(int up)
 static uint32_t audio(void)              /* what the speaker is playing, or 0 */
 {
     ev_t *e = heard();
-    int fm_plays = lvl(spk) && (fm_reg[2] & 0x4001) == 0x4001 && (k5 || !lvl(sel)) && (k5 ? !(rf[0x47] & 0x0F00) : 1);
+    int fm_plays = lvl(spk) && (fm_reg[2] & 0x4001) == 0x4001 && (k5 || (!lvl(sel) && (fm_reg[2] & 0x70) == fm_clock)) && (k5 ? !(rf[0x47] & 0x0F00) : 1);
     if (fm_plays) return (uint32_t)fm_at;
     if (k5 && lvl(spk) && (fm_reg[2] & 0x4001) == 0x4001) return 999;      /* both at once */
     if (lvl(spk) && lvl(sel) && rf[0x30] == 0x0302 && rf[0x47] == 0x6340 && (rf[0x70] & 0x8000)) return 2;      /* a tone */
@@ -1016,6 +1017,8 @@ int main(int c, char **v)
         else if (!strcmp(k, "key")) { e->k = 'k'; sscanf(line, "%*s %u %lf %lf", &e->x, &e->a, &e->b); }
         else if (!strcmp(k, "ptt")) { e->k = 'p'; sscanf(line, "%*s %lf %lf", &e->a, &e->b); }
         else if (!strcmp(k, "off")) { e->k = 'o'; sscanf(line, "%*s %lf", &e->a); e->b = 1e12; }
+        else if (!strcmp(k, "fmclock")) { sscanf(line, "%*s %d", &fm_clock); fm_clock <<= 4; continue; }
+        else if (!strcmp(k, "fmskips")) { sscanf(line, "%*s %d", &fm_skips); continue; }
         else if (!strcmp(k, "update")) { e->k = 'u'; sscanf(line, "%*s %lf", &e->a); }
         else if (!strcmp(k, "shot")) { e->k = 'x'; sscanf(line, "%*s %lf %39s", &e->a, e->name); }
         else if (!strcmp(k, "volts")) { e->k = 'v'; sscanf(line, "%*s %u %lf %lf", &e->x, &e->a, &e->b); }

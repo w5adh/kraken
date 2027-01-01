@@ -10,11 +10,7 @@
 #define WATCH 120                        /* ms on a quiet side in dual watch */
 #define LOOK 400                         /* ms where something is nearly strong enough: the squelch takes its time to open for a weak signal */
 #define HANG 2500                        /* ms to stay after a call before moving on */
-#ifdef K5PLUS
-#define FM_STILL 0
-#else
-#define FM_STILL u->fm                   /* on this board every retuning is heard as a pop in the broadcast sound, so it stays on the side in use */
-#endif
+#define FM_STILL u->fm                   /* every retuning is heard as a pop in the broadcast sound, so it stays on the side in use */
 #define TALK_MAX 180000                  /* ms: the longest single transmission */
 #define FADE 180                         /* ms without signal that ends a call */
 

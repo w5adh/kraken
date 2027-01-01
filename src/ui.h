@@ -111,6 +111,9 @@ typedef struct {
     char word[NAME_LEN + 1];                              /* a name being typed */
     uint8_t word_n, word_key, word_call;                  /* the last key, 255 = none; it is your callsign */
     uint32_t word_at;
+#ifndef K5PLUS
+    uint8_t fm_trying, fm_dead;                           /* looking for the clock it runs from; it runs from none */
+#endif
     uint8_t fm, fm_seek, fm_meter, fm_station, fm_save;   /* the broadcast receiver: in use, looking for the next station; 0 was pressed, a number comes next */
     uint16_t fm_at, fm_set[9];                            /* 0.1 MHz; your nine stations, 0 = none */
     uint32_t me;                                          /* your callsign, packed; 0 = not given */
