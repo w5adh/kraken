@@ -116,6 +116,16 @@ static void tune(uint32_t f, int narrow)
 void rf_tune_narrow(uint32_t f) { tune(f, 1); }
 void rf_tune_raw(uint32_t f) { tune(f, 0); }     /* wide: the steps are 25 kHz, so nothing falls between two */
 
+void rf_follow(uint32_t f)
+{
+    at = f;
+    f = trimmed(f);
+    rf_write(0x38, (uint16_t)f);
+    rf_write(0x39, (uint16_t)(f >> 16));
+    rf_write(0x30, 0x0200);
+    rf_write(0x30, RX_ON);
+}
+
 void rf_tune(const chan_t *c)
 {
     rf_write(0x47, 0x6040);

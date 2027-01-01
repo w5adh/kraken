@@ -1,16 +1,20 @@
-<section class="top"><h1>Places</h1><p class="lead">Give your radio a map of every US county and a list of repeaters. Near me and Storm Watch use them, with no phone and no internet. <span id="what"></span></p>
+<section class="top"><h1>Places</h1><p class="lead">Give your radio a map of every US county, a list of repeaters and the orbits of the FM satellites. It then works by itself, with no phone and no internet. <span id="what"></span></p>
 <label class="f pickr" for="model">Your radio<select id="model"></select></label></section>
 <p class="warn" id="nope" hidden>Sending to a radio needs Chrome or Edge on a Windows, Mac or Linux computer.</p>
 
-<section class="step"><div><h2>1. Get the repeaters</h2><p>The list comes from <a href="https://hearham.com/repeaters" target="_blank" rel="noopener">Hearham.com</a>, which is free to use in apps like this one. Kraken uses the analog FM ones on 2 meters, 1.25 meters, 70 cm and GMRS.</p></div>
+<section class="step"><div><h2>1. Get the satellites</h2><p>Orbits change a little every day. Get new ones every two weeks or so to keep the countdowns right.</p></div>
+<div><div class="row"><button id="bOrb">Get the orbits</button></div><p class="say" id="m3" role="status"></p>
+<details id="ownOrb"><summary>Use a file</summary><p>If the button doesn't work, open <a href="https://www.amsat.org/tle/daily-bulletin.txt" target="_blank" rel="noopener">AMSAT's daily list</a>, save it with Ctrl+S, or Cmd+S on a Mac, and choose the saved file here. Any file of two-line elements works.</p><label class="file" for="fOrb">Choose the saved file<input type="file" id="fOrb" accept=".txt,.tle"></label></details></div></section>
+
+<section class="step"><div><h2>2. Get the repeaters</h2><p>The list comes from <a href="https://hearham.com/repeaters" target="_blank" rel="noopener">Hearham.com</a>, which is free to use in apps like this one. Kraken uses the analog FM ones on 2 meters, 1.25 meters, 70 cm and GMRS.</p><p>Skip this if you already sent them with Kraken 0.11.</p></div>
 <div><ol><li>Open the list. It's one long page of text, and takes a few seconds.</li><li>Save it with Ctrl+S, or Cmd+S on a Mac. Keep the name it suggests.</li><li>Come back here and choose the saved file.</li></ol>
 <div class="row"><a class="btn" id="bGet" href="https://hearham.com/api/repeaters/v1" target="_blank" rel="noopener">Open the list</a><label class="file" for="fList">Choose the saved file<input type="file" id="fList" accept=".json,.csv,.txt"></label></div><p class="say" id="m1" role="status"></p>
 <details><summary>Use a list of your own</summary><p>A CSV file works too. It needs columns for the callsign, the frequency in MHz, and the latitude and longitude. Columns for the town, offset or input frequency, and tone are used if they're there.</p></details></div></section>
 
-<section class="step" id="s2"><div><h2>2. Send it to the radio</h2><p>The radio needs Kraken 0.10 or newer. It takes about two minutes, changes none of your channels, and the radio restarts when it's done.</p></div>
+<section class="step" id="s2"><div><h2>3. Send it to the radio</h2><p>The radio needs Kraken 0.11 or newer. Everything together takes about two minutes, and new orbits alone a few seconds. None of your channels change, and the radio restarts when it's done.</p></div>
 <div><div class="row"><button id="bSend">Connect and send</button></div><progress id="p2" max="1" value="0" hidden></progress><p class="say" id="m2" role="status"></p></div></section>
 
-<section class="step"><div><h2>3. Use it</h2><p>GPS needs to have found you at least once.</p></div>
-<div><ul><li><b>Menu, Near me</b> lists the closest repeaters. Green tunes the one in orange, with its offset and tone. Blue goes back.</li><li><b>Menu, Storm Watch</b> shows your county. Green switches the watch on. 0 plays the NOAA station.</li></ul>
-<p class="note"><b>Storm Watch is a backup.</b> It hasn't been checked against a real warning yet, and it can miss one while you're on a call or out of range. Keep another way to get warnings.</p></div></section>
+<section class="step"><div><h2>4. Use it</h2><p>GPS needs to have found you at least once. Satellites also need it for the exact time each time you switch on.</p></div>
+<div><ul><li><b>Menu, Satellites</b> lists the next passes. Green opens one: the globe shows you, the satellite, the circle where it can be worked, and its path. Up or down shows the sky instead, for pointing an antenna.</li><li>There, green tunes it and keeps both frequencies right as it moves. Talk as usual. For SO-50, press 0 and hold the talk key for two seconds to wake it.</li><li><b>Menu, Near me</b> lists the closest repeaters. Green tunes the one in orange, with its offset and tone.</li><li><b>Menu, Storm Watch</b> shows your county. Green switches the watch on. 0 plays the NOAA station.</li></ul>
+<p class="note"><b>Storm Watch is a backup.</b> It hasn't been checked against a real warning yet, and it can miss one while you're on a call, tuned to a satellite or out of range. Keep another way to get warnings.</p></div></section>
 <details><summary>Technical log</summary><pre id="log"></pre><button class="quiet" id="bLog">Copy the log</button></details>

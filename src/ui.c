@@ -338,8 +338,8 @@ static void draw_quick(const ui_t *u)
     }
 }
 
-enum { M_CHANNELS, M_ZONES, M_NEAR, M_STORM, M_SCAN, M_SCOPE, M_MISSED, M_GPS, M_CLOCK, M_SCREEN, M_COLORS, M_ABOUT, MENU_N };
-static const char *const menu_items[] = { "Channels", "Zones", "Near me", "Storm Watch", "Scan", "Band scope", "Missed calls", "GPS", "Clock", "Screen", "Colors", "About" };
+enum { M_CHANNELS, M_ZONES, M_NEAR, M_STORM, M_SATS, M_SCAN, M_SCOPE, M_MISSED, M_GPS, M_CLOCK, M_SCREEN, M_COLORS, M_ABOUT, MENU_N };
+static const char *const menu_items[] = { "Channels", "Zones", "Near me", "Storm Watch", "Satellites", "Scan", "Band scope", "Missed calls", "GPS", "Clock", "Screen", "Colors", "About" };
 static const uint16_t dim_s[DIM_N] = { 0, 10, 20, 30, 60, 120 }, dark_s[DARK_N] = { 0, 15, 30, 60, 120, 300 };       /* seconds; 0 = never */
 static const char *const storm_modes[] = { "Off", "My county", "All alerts" };
 
@@ -439,6 +439,7 @@ static void draw_list(const ui_t *u)
             if (k == M_ZONES) { num(s, (uint32_t)store_zones(), 1); r = s; }
             if (k == M_NEAR && near_n) { num(s, near_n, 1); r = s; }
             if (k == M_STORM) r = u->storm ? "On" : "Off";
+            if (k == M_SATS && atlas_sats) { num(s, atlas_sats, 1); r = s; }
             if (k == M_SCAN) r = u->scanning ? "On" : "Off";
             if (k == M_MISSED) { num(s, u->missed_n, 1); r = u->missed_n ? s : "None"; }
             if (k == M_GPS) r = u->gps_off ? "Off" : u->gps_fix ? "Fix" : "On";
@@ -754,6 +755,9 @@ static void draw_alert(const ui_t *u)
     gfx_textc(&font_small, MID, 111, T->mut, u->storm_say == 1 ? "Any key: stop the siren" : u->storm_say ? "NOAA radio   Blue: close" : "Blue: close");
 }
 
+static void listen_to(ui_t *u, int from);
+#include "sats.inc"
+
 static void degrees(char *p, int32_t v, char pos, char neg)
 {
     uint32_t a = (uint32_t)(v < 0 ? -v : v);
@@ -836,6 +840,8 @@ void ui_draw(const ui_t *u)
     case SC_NEAR: draw_near(u); break;
     case SC_STORM: draw_storm(u); break;
     case SC_ALERT: draw_alert(u); break;
+    case SC_SATS: draw_sats(u); break;
+    case SC_SAT: draw_sat(u); break;
     case SC_ABOUT: draw_about(u); break;
     default: draw_list(u); break;
     }
@@ -975,7 +981,7 @@ static void listen_to(ui_t *u, int from)                  /* u->tune, in place o
     u->tuned = 1;
     u->tune_from = (uint8_t)from;
     u->changed++;
-    u->screen = SC_TUNED;
+    u->screen = from == SC_SAT ? SC_SAT : SC_TUNED;
 }
 
 /* Green on the scope: listen to the bar in orange, or to your own channel when there is none. A saved channel
@@ -1066,6 +1072,7 @@ void ui_tick(ui_t *u, uint32_t now)
     if (u->wait.count && now - u->wait.last >= 10000) miss(u);
     if (u->gps_fix && now - u->fixed_at > 10000) u->gps_fix = 0;
     places(u);
+    sat_work(u);
     if (u->screen == SC_START || u->screen == SC_TX || u->screen == SC_LOCKED || u->storm_say || u->pc || (u->live && u->wake)) u->lit = now;
     static uint32_t sec;
     if (now / 1000 != sec || u->hour > 23) { sec = now / 1000; keep_time(u); }
@@ -1112,7 +1119,7 @@ int ui_light(const ui_t *u)
 {
     uint32_t t = (u->now - u->lit) / 1000;
     if ((int32_t)(u->now - u->lit) < 0) return 2;
-    if (dark_s[u->dark] && t >= dark_s[u->dark] && u->screen != SC_SCOPE) return 0;            /* the waterfall only dims */
+    if (dark_s[u->dark] && t >= dark_s[u->dark] && u->screen != SC_SCOPE && u->screen != SC_SAT) return 0;      /* the waterfall and the globe only dim */
     return dim_s[u->dim] && t >= dim_s[u->dim] ? 1 : 2;
 }
 
@@ -1144,10 +1151,13 @@ void ui_key(ui_t *u, int key)
         return;
     }
     if (key == KEY_PTT_OFF) {
-        if (u->screen == SC_TX || u->screen == SC_LOCKED) u->screen = u->tuned ? SC_TUNED : SC_HOME;
+        if (u->screen == SC_TX || u->screen == SC_LOCKED) {
+            if (u->screen == SC_TX && u->tuned && u->tune_from == SC_SAT && sv.armed) { sv.armed = 0; u->tune.tone = sv.s.tone; }
+            u->screen = !u->tuned ? SC_HOME : u->tune_from == SC_SAT ? SC_SAT : SC_TUNED;
+        }
         return;
     }
-    if (u->screen == SC_TUNED && (key == KEY_BACK || key == KEY_SCAN || key == KEY_WATCH || key == KEY_QUICK)) { u->tuned = u->live = 0; u->changed++; }
+    if ((u->screen == SC_TUNED || u->screen == SC_SAT) && u->tuned && (key == KEY_BACK || key == KEY_SCAN || key == KEY_WATCH || key == KEY_QUICK)) { u->tuned = u->live = 0; u->changed++; }
     if ((key == KEY_SCAN || key == KEY_WATCH) && u->screen != SC_TX && u->screen != SC_LOCKED && u->screen != SC_START) {
         if (key == KEY_SCAN) { u->scanning ^= 1; u->monitor = 0; }   /* the side keys work from any screen */
         else u->single ^= 1;
@@ -1185,6 +1195,17 @@ void ui_key(ui_t *u, int key)
         else if (key == KEY_OK) tune_near(u);
         else if (key == KEY_BACK) u->screen = SC_MENU;
         return;
+    case SC_SATS:
+        if (move && pass_n) u->cursor = (uint8_t)step(u->cursor, pass_n, key);
+        else if (key == KEY_OK && pass_n && atlas_sats) sat_open(u, pass_order[u->cursor < pass_n ? u->cursor : 0]);
+        else if (key == KEY_BACK) u->screen = SC_MENU;
+        return;
+    case SC_SAT:                                          /* green tunes; the arrows switch globe and sky; 0 sets the waking tone for the next talk */
+        if (key == KEY_OK) { if (sv.t) sat_tune(u); }
+        else if (move) sv.sky ^= 1;
+        else if (key == KEY_AB && u->tuned && sv.s.arm) { sv.armed ^= 1; u->tune.tone = sv.armed ? sv.s.arm : sv.s.tone; }
+        else if (key == KEY_BACK) { u->screen = SC_SATS; u->cursor = 0; }
+        return;
     case SC_STORM:                                        /* green changes what it warns about; 0 plays the station */
         if (key == KEY_OK) u->storm = (uint8_t)((u->storm + 1) % 3);
         else if (move && u->alerts_n) u->cursor = (uint8_t)step(u->cursor, u->alerts_n, key);
@@ -1214,6 +1235,7 @@ void ui_key(ui_t *u, int key)
             case M_ZONES: u->screen = SC_ZONES; u->cursor = u->zone[a]; break;
             case M_NEAR: u->screen = SC_NEAR; u->cursor = 0; break;
             case M_STORM: u->screen = SC_STORM; u->cursor = 0; break;
+            case M_SATS: u->screen = SC_SATS; u->cursor = 0; break;
             case M_SCAN: u->scanning ^= 1; u->monitor = 0; u->screen = SC_HOME; break;
             case M_SCOPE:
                 store_get(u->zone[a], u->chan[a], &c);

@@ -49,7 +49,7 @@ void atlas_rep(int i, rep_t *r)
     unpack(b, r);
 }
 
-void atlas_sat(int i, void *out, int n) { nor_read(at_sat + (uint32_t)i * 64, out, n); }
+void atlas_sat(int i, void *out, int n) { nor_read(at_sat + (uint32_t)i * 96, out, n); }
 
 /* ---- the closest repeaters. They are stored from south to north. ---- */
 

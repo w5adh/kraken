@@ -32,7 +32,7 @@ static int32_t fixed(const char *s, int places)
 static int place(const char *s, char side, char minus, int wide, uint32_t most, int32_t *out)
 {
     uint32_t d = digits(s, wide), m;
-    if (d == 0xFFFFFFFF || d > most) return 0;
+    if (d == 0xFFFFFFFF || d > most || digits(s + wide, 2) > 59 || s[wide + 2] != '.') return 0;      /* two lost digits can slip past the checksum */
     m = (uint32_t)fixed(s + wide, 4);
     if (m >= 600000) return 0;
     *out = (int32_t)(d * 10000 + m / 60);

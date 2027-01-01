@@ -4,9 +4,10 @@
  *  20  where the repeaters are (4)   24 where the satellites are (4)   32 length (4)        places count from the start; low byte first
  *  64  counties: 16 bytes each, by number: number (4), least x, y and most x, y (2 each), where its name and outline are (4)
  *      then the names and outlines; an outline is a number of points, the first point, and steps of a byte each (80 00 = two bytes each)
- *  satellites: 64 bytes each   repeaters: 32 bytes each, from south to north */
+ *  satellites: 96 bytes each (orbit.js)   repeaters: 32 bytes each, from south to north */
 "use strict";
 const ATLAS_AT = 0x14C000, ATLAS_MAX = 0x1FF000 - 0x14C000;
+const SAT_ROOM = 8;                       /* places always kept for satellites, so that new orbits can go in without moving anything */
 const since2000 = d => Math.floor((d - Date.UTC(2000, 0, 1)) / 86400000);
 const bands = f => f >= 144e6 && f < 148e6 || f >= 222e6 && f < 225e6 || f >= 420e6 && f < 450e6 || f >= 462e6 && f < 468e6;
 const plainText = s => String(s || "").normalize("NFKD").replace(/[^ -~]/g, "").trim();
@@ -72,7 +73,7 @@ function tidy(list) {
 
 /* here = {lat, lon} or null. With a place, the closest ones are kept when not all fit. */
 function packAtlas({ counties, reps = [], sats = [], now = Date.now(), here = null }) {
-  const at = 64 + counties.length, satAt = Math.ceil(at / 16) * 16, repAt = satAt + sats.length * 64, room = Math.min(65535, Math.floor((ATLAS_MAX - repAt) / 32));
+  const at = 64 + counties.length, satAt = Math.ceil(at / 16) * 16, repAt = satAt + SAT_ROOM * 96, room = Math.min(65535, Math.floor((ATLAS_MAX - repAt) / 32));
   let list = tidy(reps);
   const all = list.length;
   if (list.length > room) {
@@ -85,16 +86,25 @@ function packAtlas({ counties, reps = [], sats = [], now = Date.now(), here = nu
   const three = (o, x) => { d[o] = x; d[o + 1] = x >> 8; d[o + 2] = x >> 16; };
   put(0, "KRAKATL1", 8);
   v.setUint16(8, since2000(now), true); v.setUint16(10, new DataView(counties.buffer, counties.byteOffset).getUint32(12, true) / 16 - 4, true); v.setUint32(12, 64, true);
-  v.setUint16(16, list.length, true); v.setUint16(18, sats.length, true); v.setUint32(20, repAt, true); v.setUint32(24, satAt, true); v.setUint32(32, d.length, true);
+  v.setUint16(16, list.length, true); v.setUint16(18, Math.min(sats.length, SAT_ROOM), true); v.setUint32(20, repAt, true); v.setUint32(24, satAt, true); v.setUint32(32, d.length, true);
   d.set(counties, 64);
-  sats.forEach((s, i) => d.set(s, satAt + i * 64));
+  sats.slice(0, SAT_ROOM).forEach((s, i) => d.set(s, satAt + i * 96));
   list.forEach((r, i) => {
     const o = repAt + i * 32;
     three(o, Math.round(r.lat * 10000)); three(o + 3, Math.round(r.lon * 10000));
     v.setUint32(o + 6, r.rx, true); v.setInt16(o + 10, r.step, true); v.setUint16(o + 12, r.tone, true); v.setUint16(o + 14, r.rtone, true);
     put(o + 16, r.call, 6); put(o + 22, r.town, 10);
   });
-  return { data: d, kept: list.length, all };
+  return { data: d, kept: list.length, all, satAt, repAt };
 }
 
-if (typeof module !== "undefined") module.exports = { packAtlas, fromHearham, fromCsv, repeater, tidy, miles, ATLAS_AT, ATLAS_MAX, since2000 };
+/* New orbits for a radio that already has the map: its first block, changed, and where the satellites go. Null = it must all be sent. */
+function freshOrbits(head, counties, sats) {
+  const v = new DataView(head.buffer, head.byteOffset, 64), satAt = Math.ceil((64 + counties.length) / 16) * 16, end = satAt + SAT_ROOM * 96;
+  if (String.fromCharCode(...head.subarray(0, 8)) !== "KRAKATL1" || v.getUint32(24, true) !== satAt || v.getUint32(20, true) !== end) return null;
+  const h = head.slice(0, 64);
+  new DataView(h.buffer).setUint16(18, Math.min(sats.length, SAT_ROOM), true);
+  return { head: h, satAt, end };
+}
+
+if (typeof module !== "undefined") module.exports = { packAtlas, freshOrbits, SAT_ROOM, fromHearham, fromCsv, repeater, tidy, miles, ATLAS_AT, ATLAS_MAX, since2000 };

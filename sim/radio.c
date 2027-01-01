@@ -407,7 +407,7 @@ static void gps_run(void)
         if (g_next < t) g_next = t;       /* never sooner than the last byte allows */
     }
     if (g_at < g_n && t >= g_next) {
-        if (good) { if (g_have) g_lost++; g_byte = (uint8_t)g_line[g_at]; g_have = 1; g_gap = t; }
+        if (good) { if (g_have) { g_lost++; if (getenv("LOST")) printf("lost at %x from %x\n", R[15], R[14]); } g_byte = (uint8_t)g_line[g_at]; g_have = 1; g_gap = t; }
         g_at++;
         g_next += 10000.0 / 9600;
     }
@@ -596,8 +596,10 @@ static uint32_t shift(int k, uint32_t v, uint32_t s)
     return v;
 }
 
+static uint32_t watch;
 static void step(void)
 {
+    if (watch && R[15] == watch) printf("%.0f ms at %x from %x\n", now(), R[15], R[14]);
     uint32_t a = R[15], h = rd(a, 2), next = a + 2, pc = a + 4;
     int d = h & 7, n = h >> 3 & 7, m = h >> 6 & 7, d8 = h >> 8 & 7;
     uint32_t i5 = h >> 6 & 31, i8 = h & 255;
@@ -714,6 +716,7 @@ static void step(void)
 static void look(void)
 {
     double t = now();
+    if (getenv("PEEK")) { static uint32_t old = 1; uint32_t a = (uint32_t)strtoul(getenv("PEEK"), 0, 16), v; memcpy(&v, ram + a - 0x20000000, 4); if (v != old) printf("%.0f ms %x = %u, pc %x\n", t, a, v, R[15]); old = v; }
     static double let_go;
     if (on('p', 0)) let_go = t;
     if (rf[0x30] == 0xC1FE && t - let_go > 200) die("kept transmitting after the talk key was let go", 0);
@@ -804,6 +807,7 @@ int main(int c, char **v)
         nev++;
     }
     fclose(f);
+    if (getenv("WATCH")) watch = (uint32_t)strtoul(getenv("WATCH"), 0, 16);
     memset(ram, 0xA5, sizeof ram);
     if (m0) rcc[1] = 2u << 2 | 10u << 18;                 /* 48 MHz, both ways of saying it */
     else {

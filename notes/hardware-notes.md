@@ -171,3 +171,7 @@ In the owner's backup 0x14C000 to 0x1FFFFF is blank. Kraken keeps the map and th
 ## Dimming the backlight
 
 PA4 only switches it. Kraken dims it by having TIM3 and DMA channel 3 write the port's set and clear register 200,000 times a second, two steps on and eight off. Checked in the simulator only. If the timer did not run, the light would just stay on.
+
+## Satellites
+
+`site/orbit.js` reads two-line elements and works out SGP4's fixed values; the radio keeps 96 bytes for each satellite and does the rest in whole numbers (`src/orbit.c`). Against full SGP4 with real orbits from 31 December 2026 it was within 0.5 km after 7 days and 3.1 km after 15. Frequencies are from AMSAT's FM list. While tuned, the receive frequency is moved whenever it is 500 Hz off, by writing registers 38, 39 and 30 without closing the sound; whether that clicks on a real radio is not known yet. The squelch is set to 1 and Storm Watch waits. The talk frequency is set when the talk key goes down.

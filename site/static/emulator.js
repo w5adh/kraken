@@ -3,7 +3,7 @@
 let plug = null;
 const read = () => { try { plug = unpack(JSON.parse(localStorage.getItem("kraken-draft"))); } catch (e) { plug = null; } return plug; };
 /* ---- the emulator: Kraken's own screen and key code ---- */
-const names = ["Startup", "Home", "Receiving", "Transmitting", "Listen only", "Menu", "Channels", "Zones", "Band scope", "GPS", "Colors", "About", "Missed calls", "Clock", "Quick menu", "Tuned in", "Near me", "Storm Watch", "Weather warning", "Screen"];
+const names = ["Startup", "Home", "Receiving", "Transmitting", "Listen only", "Menu", "Channels", "Zones", "Band scope", "GPS", "Colors", "About", "Missed calls", "Clock", "Quick menu", "Tuned in", "Near me", "Storm Watch", "Weather warning", "Screen", "Satellites", "Satellite"];
 let fill = null;
 $("pad").append(..."1 2 3 4 5 6 7 8 9 * 0 #".split(" ").map(t => { const k = { 1: 10, 2: 11, 3: 12, 4: 13, 5: 14, 6: 15, 8: 1, "*": 9, 0: 4 }[t]; return el("button", { ...(k === undefined ? { disabled: true } : { "data-k": k }), "aria-label": t === "*" ? "Star" : t === "#" ? "Pound" : t }, t); }));
 $("eMine").onclick = () => fill && fill(true);
@@ -13,7 +13,7 @@ WebAssembly.instantiate(b64(KRAKEN.screen), {}).then(({ instance: { exports: x }
   const screens = [...document.querySelectorAll(".lcd")].map(c => c.getContext("2d"));
   /* the real county map, and made-up repeaters around the sample position */
   fetch("../static/data/counties.bin").then(r => r.arrayBuffer()).then(b => {
-    const a = packAtlas({ counties: new Uint8Array(b), reps: KRAKEN.sampleReps.map(repeater) }).data;
+    const a = packAtlas({ counties: new Uint8Array(b), reps: KRAKEN.sampleReps.map(repeater), sats: sampleSats(Date.now()) }).data;
     if (a.length <= x.atlas_size()) { new Uint8Array(x.memory.buffer, x.atlas_in(), a.length).set(a); x.atlas_ready(); }
   }).catch(e => log("map: " + e.message));
   let t0 = Date.now(), calling = false, held = false, last = -1;

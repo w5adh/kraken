@@ -28,7 +28,7 @@ static void go(ui_t *u, int side, uint32_t now)
     r.zone = u->zone[side];
     r.chan = u->chan[side];
     ui_channel(u, side, &r.c);
-    rf_squelch(u->squelch);
+    rf_squelch(u->tuned && u->tune_from == SC_SAT && u->squelch > 1 ? 1 : u->squelch);      /* satellites are faint */
     r.changed = u->changed;
     r.guest = u->tuned;
     r.open = 0;
@@ -183,6 +183,7 @@ void radio_poll(ui_t *u, uint32_t now)
         go(u, r.side, now);
         return;
     }
+    if (u->tuned && r.guest && r.changed == u->changed && r.c.rx != u->tune.rx) { r.c.rx = u->tune.rx; rf_follow(r.c.rx); return; }
     if (r.changed != u->changed) { int s = r.side; quiet(u, now); go(u, s, now); return; }
     if (u->scanning && !u->monitor && ui_skipped(u, u->zone[u->active], u->chan[u->active]) && scan_on(u)) { quiet(u, now); go(u, u->active, now); return; }
     if (u->monitor && r.side != u->active) { quiet(u, now); go(u, u->active, now); return; }
@@ -214,7 +215,7 @@ void radio_poll(ui_t *u, uint32_t now)
     if (r.c.rx_tone && (rf_read(0x0C) & 2) && now - r.t_tune < TONE_WAIT) return;
     if (now - r.t_tune < DWELL || (r.t_end && now - r.t_end < HANG)) return;
     r.t_end = 0;
-    if (guard_poll(u, now)) { r.tuned = 0; return; }
+    if (!(u->tuned && u->tune_from == SC_SAT) && guard_poll(u, now)) { r.tuned = 0; return; }
     if (u->scanning) {
         scan_on(u);
         go(u, u->active, now);

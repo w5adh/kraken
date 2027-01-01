@@ -308,10 +308,27 @@ async function askKraken(cable) {
 
 /* ---- Kraken's maps and lists: blocks of 64 bytes at three-byte addresses, in the free part of the memory chip ---- */
 
-async function sendAtlas(cable, at, data, progress) {
+/* Blocks at these addresses, or null. Then it waits for the radio to leave the session, which takes it two and a half silent seconds. */
+async function readAtlas(cable, list) {
+  const out = [];
+  await cable.quiet(50);
+  await cable.write(ascii("PROGRAMCOLORPROU"));
+  if ((await cable.read(1, 1500))[0] !== 6) return null;
+  for (const at of list) {
+    const q = Uint8Array.of(0x59, at >> 16, at >> 8 & 255, at & 255);
+    await cable.write(q);
+    const r = await cable.read(68, 1500);
+    if (r.length !== 68 || !same(r.slice(0, 4), q)) return null;
+    out.push(r.slice(4));
+  }
+  await sleep(2900);
+  return out;
+}
+
+async function sendAtlas(cable, at, data, progress, from = 64) {
   const pad = new Uint8Array(Math.ceil(data.length / 64) * 64).fill(255), jobs = [[0, new Uint8Array(64)]];       /* the first block last: until then there is no map */
   pad.set(data);
-  for (let o = 64; o < pad.length; o += 64) jobs.push([o, pad.subarray(o, o + 64)]);
+  for (let o = from; o < pad.length; o += 64) jobs.push([o, pad.subarray(o, o + 64)]);
   jobs.push([0, pad.subarray(0, 64)]);
   let on = false, lost = 0;
   for (let i = 0; i < jobs.length;) {
@@ -364,4 +381,4 @@ function unzip(d) {                       /* our own backup files only: stored, 
   return out;
 }
 
-if (typeof module !== "undefined") module.exports = { Cable, packages, frame, zip, unzip, crc16, unlock, catchLoader, load, identify, readSettings, writeChanges, hello, readAll, settingsMatch, askKraken, sendAtlas, CHANNELS, SETTINGS };
+if (typeof module !== "undefined") module.exports = { Cable, packages, frame, zip, unzip, crc16, unlock, catchLoader, load, identify, readSettings, writeChanges, hello, readAll, settingsMatch, askKraken, sendAtlas, readAtlas, CHANNELS, SETTINGS };
