@@ -30,6 +30,10 @@ void delay_ms(uint32_t ms);
 uint16_t rf_read(uint8_t reg);
 void rf_write(uint8_t reg, uint16_t v);
 
+void board_gps(int on);                  /* the receiver's power, and its serial port */
+int board_gps_byte(void);                /* the next byte from it, or -1 */
+void board_gps_say(const char *s);       /* sent in the background; s must stay put */
+void board_listen(void);                 /* takes in waiting bytes; each has about a millisecond to be fetched */
 int board_byte(void);                    /* the next byte from the cable, or -1 */
 void board_send(const void *p, int n);
 int board_cable_busy(void);              /* data is arriving: the talk key shares that wire */

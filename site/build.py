@@ -29,6 +29,7 @@ I = {  # icons, 24 by 24
     "name": "M3 6h18v12H3zM6 10h9M6 14h5", "dual": "M4 4h16v7H4zM4 13h16v7H4z", "call": "M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0M12 12v8",
     "talk": "M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3", "lock": "M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3",
     "missed": "M4 5h16v11H9l-5 4zM12 8v3M12 13.5v.1",
+    "gps": "M12 21s7-6.5 7-11.5a7 7 0 0 0-14 0C5 14.5 12 21 12 21zM12 12a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z", "clock": "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3.5 2",
     "scan": "M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5", "scope": "M3 20h18M5 17v-4M9 17V8M13 17V4M17 17v-6M20 17v-3",
     "zone": "M3 6h7l2 2h9v11H3z", "color": "M12 3a9 9 0 1 0 0 18c2 0 2-2 1-3s0-3 2-3h3c2 0 3-1 3-3 0-5-4-9-9-9zM7.5 11h.01M11 7.5h.01M15.5 8.5h.01",
     "save": "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6", "cable": "M8 3v5M16 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3", "try": "M7 2h10v20H7zM10 5h4M9.5 9h5v5h-5zM10 18h4"}
@@ -38,7 +39,9 @@ FEATURES = [
     ("call", "Full-screen calls", "Any call fills the screen with the channel, its tone, a timer and a signal meter."),
     ("talk", "Transmit", "High, mid and low power from your radio's own factory settings, with analog tones and digital codes. It stops after three minutes."),
     ("lock", "Listen-only lock", "Lock any channel or a whole zone so the talk key does nothing there. NOAA weather and aircraft channels are always locked."),
-    ("missed", "Missed calls", "Lists the channels that were active while nobody pressed a key, how many calls and how long ago. Press Back on the home screen to see it."),
+    ("missed", "Missed calls", "Lists the channels that were active while nobody pressed a key, how many calls, and when. Press Back on the home screen to see it."),
+    ("gps", "GPS", "Your grid square, latitude, longitude, altitude and heading. You can switch it off to save the battery."),
+    ("clock", "A clock that sets itself", "GPS sets the time. Pick your time zone once, and US daylight saving changes happen on their own."),
     ("scan", "Scan", "Runs through the zone you're in, stops on a call, and skips channels you left out."),
     ("scope", "Band scope", "Shows signals 400 kHz either side of your channel and names the strongest one if it's in your zone."),
     ("zone", "Ten zones, 1,000 channels", "Uses the channels already in your radio. There's nothing to convert."),
@@ -47,7 +50,7 @@ FEATURES = [
     ("cable", "Codeplug editor", "Read and write channels in your browser. It opens Baofeng CPS and CHIRP files."),
     ("try", "Emulator", "Try every screen here before you install, with your own channels if you like.")]
 SCREENS = [("startup", "Startup", "Shows the version as the radio starts"), ("home", "Home", "Both sides at once, with the active one lit"), ("receiving", "Receiving", "Who's calling, how long and how strong"), ("transmitting", "Transmitting", "Turns orange while you talk"),
-           ("listen", "Listen only", "What the talk key does on a locked channel"), ("menu", "Menu", "Eight items, four to a page"), ("channels", "Channels", "Pick a channel, or lock it"), ("zones", "Zones", "Shows how many channels each holds"), ("missed", "Missed calls", "Which channels, how many and how long ago"), ("colors", "Colors", "Each scheme shows as you move"), ("about", "About", "The version you're running"), ("scope", "Band scope", "Sample signals around 2M CALLING")]
+           ("listen", "Listen only", "What the talk key does on a locked channel"), ("menu", "Menu", "Nine items, four to a page"), ("channels", "Channels", "Pick a channel, or lock it"), ("zones", "Zones", "Shows how many channels each holds"), ("missed", "Missed calls", "Which channels, how many calls and when"), ("gps", "GPS", "Shown with a sample position"), ("clock", "Clock", "Time zones and 24-hour time"), ("scope", "Band scope", "Sample signals around 2M CALLING")]
 COLORS = "Abyss,Blood Tide,Kelp,Treasure,Deep Violet,Ice,Sandbar,Ink,Night Watch,Daylight".split(",")
 fig = lambda f, n, t="": '<figure><img src="static/img/%s.png" width="480" height="384" loading="lazy" alt="%s">%s</figure>' % (f, html.escape(n + (" screen" if t else " color scheme")), "<figcaption>%s%s</figcaption>" % (n, "<span>%s</span>" % t if t else ""))
 kraken = read("pages/kraken.svg")

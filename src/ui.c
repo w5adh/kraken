@@ -27,6 +27,8 @@ static void freq(char *p, uint32_t f)                     /* 146.715, or 462.562
     else num(p, r, 5);
 }
 
+static int twelve(const ui_t *u, int h) { return u->h24 ? h : h % 12 ? h % 12 : 12; }
+
 static void clock2(char *p, unsigned a, unsigned b, int w)
 {
     p = num(p, a, w);
@@ -102,7 +104,7 @@ static void status_bar(const ui_t *u)
 {
     char s[12];
     if (u->hour < 24) {
-        clock2(s, u->hour, u->minute, 1);
+        clock2(s, (unsigned)twelve(u, u->hour), u->minute, 1);
         gfx_text(&font_small, 7, 2, T->text, s);
     } else gfx_text(&font_small, 7, 2, T->mut, "Kraken");
     if (u->unseen) {
@@ -120,6 +122,7 @@ static void status_bar(const ui_t *u)
 static void meter(int y, int lit, uint16_t skin, uint16_t on)
 {
     for (int x = 0; x < TENTACLE_W; x++) {
+        if (!(x & 15) && gfx_idle) gfx_idle();
         int a = tentacle_top[x], b = tentacle_bot[x];
         for (int r = a >> 4; r <= b >> 4; r++) {
             int c0 = r * 16 > a ? r * 16 : a, c1 = r * 16 + 16 < b ? r * 16 + 16 : b;
@@ -228,8 +231,8 @@ static void draw_call(const ui_t *u)
     gfx_textr(&font_small, 153, 111, tx ? T->hot2 : T->acc, s);
 }
 
-static const char *const menu_items[] = { "Channels", "Zones", "Scan", "Band scope", "Missed calls", "GPS", "Colors", "About" };
-#define MENU_N 8
+static const char *const menu_items[] = { "Channels", "Zones", "Scan", "Band scope", "Missed calls", "GPS", "Clock", "Colors", "About" };
+#define MENU_N 9
 
 static void list_row(int row, int sel, const char *l, const char *r)
 {
@@ -252,6 +255,49 @@ static int zone_locked(int z)
     return store_count(z) > 0;
 }
 
+/* ---- the clock: set by GPS, kept by the processor in between ---- */
+
+static const char *const tz_names[7] = { "US Eastern", "US Central", "US Mountain", "US Pacific", "US Alaska", "Arizona", "Hawaii" };
+
+static int tz_hours(int z)
+{
+    static const int8_t us[7] = { -5, -6, -7, -8, -9, -7, -10 };
+    return z < 7 ? us[z] : z - 19;
+}
+
+int ui_zone_from(int h)
+{
+    if (h < -12 || h > 12) return 19;
+    return h <= -5 && h >= -9 ? -5 - h : h + 19;
+}
+
+/* US daylight time: 2:00 on the second Sunday of March to 2:00 on the first Sunday of November.
+ * day = local standard day since January 1, 2000, a Saturday; t = seconds into it. */
+static int summer(uint32_t day, uint32_t t)
+{
+    uint32_t y = 0, n;
+    while (day >= (n = y & 3 ? 365u : 366u)) { day -= n; y++; }
+    uint32_t start = y * 365 + (y + 3) / 4, leap = !(y & 3);
+    uint32_t mar = 59 + leap, nov = 304 + leap;
+    mar += (7 - (start + mar + 6) % 7) % 7 + 7;
+    nov += (7 - (start + nov + 6) % 7) % 7;
+    if (day == mar) return t >= 7200;
+    if (day == nov) return t < 3600;                      /* 2:00 daylight time is 1:00 standard */
+    return day > mar && day < nov;
+}
+
+static void keep_time(ui_t *u)
+{
+    if (!u->timed) return;
+    uint32_t s = u->utc + (u->now - u->utc_at) / 1000 + 86400;            /* a day ahead, so that it can't go below zero */
+    int32_t l = (int32_t)s + tz_hours(u->tz) * 3600;
+    if (u->day && u->tz < 5 && summer(u->day + (uint32_t)l / 86400 - 1, (uint32_t)l % 86400)) l += 3600;
+    uint32_t t = (uint32_t)l % 86400;
+    u->hour = (uint8_t)(t / 3600);
+    u->minute = (uint8_t)(t / 60 % 60);
+    u->second = (uint8_t)(t % 60);
+}
+
 static void draw_list(const ui_t *u)
 {
     char s[16], *p;
@@ -261,6 +307,7 @@ static void draw_list(const ui_t *u)
     else if (u->screen == SC_CHANNELS) { n = store_count(u->zone[u->active]); title = store_zone_name(u->zone[u->active]); }
     else if (u->screen == SC_ZONES) { n = store_zones(); title = "Zones"; }
     else if (u->screen == SC_MISSED) { n = u->missed_n; title = "Missed calls"; }
+    else if (u->screen == SC_CLOCK) { n = ZONES_TIME + 1; title = "Clock"; }
     else { n = THEMES; title = "Colors"; }
     if (!n) {                                             /* only the missed calls list can be empty */
         header(title, 0);
@@ -282,7 +329,9 @@ static void draw_list(const ui_t *u)
             if (k == 1) { num(s, (uint32_t)store_zones(), 1); r = s; }
             if (k == 2) r = u->scanning ? "On" : "Off";
             if (k == 4) { num(s, u->missed_n, 1); r = u->missed_n ? s : "None"; }
-            if (k == 6) r = theme_names[u->theme];
+            if (k == 5) r = u->gps_off ? "Off" : u->gps_fix ? "Fix" : "On";
+            if (k == 6 && u->hour < 24) { clock2(s, (unsigned)twelve(u, u->hour), u->minute, 1); r = s; }
+            if (k == 7) r = theme_names[u->theme];
         } else if (u->screen == SC_CHANNELS) {
             store_get(u->zone[u->active], k, &c);
             l = c.name;
@@ -298,10 +347,27 @@ static void draw_list(const ui_t *u)
             l = c.name;
             p = s;
             if (m->count > 1) { p = num(p, m->count, 1); p = put(p, "x "); }
-            if (!min) put(p, "now");
+            uint32_t was = (u->now - m->last) / 1000, t = (uint32_t)u->hour * 3600 + u->minute * 60u + u->second;
+            if (u->hour < 24 && was < 43200) {            /* the time it ended, once the clock is set */
+                t = (t + 86400 - was) % 86400;
+                clock2(p, (unsigned)twelve(u, (int)(t / 3600)), t / 60 % 60, 1);
+            } else if (!min) put(p, "now");
             else if (min < 100) { p = num(p, min, 1); put(p, "m"); }
             else { p = num(p, min / 60 > 99 ? 99 : min / 60, 1); put(p, "h"); }
             r = s;
+        } else if (u->screen == SC_CLOCK) {
+            p = s;
+            l = s;
+            if (!k) { l = "24-hour"; r = u->h24 ? "On" : "Off"; }
+            else {
+                if (k < 8) l = tz_names[k - 1];
+                else {
+                    int h = k - 20;
+                    p = put(p, "UTC");
+                    if (h) { *p++ = ' '; *p++ = h < 0 ? '-' : '+'; num(p, (uint32_t)(h < 0 ? -h : h), 1); }
+                }
+                if (k - 1 == u->tz) r = "In use";
+            }
         } else {
             l = theme_names[k];
             if (k == u->saved_theme) r = "In use";
@@ -373,19 +439,22 @@ static void draw_gps(const ui_t *u)
 {
     char s[20], *p = num(s, u->sats, 1);
     put(p, " sats");
-    header("GPS", s);
+    header("GPS", u->gps_off ? "Off" : s);
     gfx_rrect(4, 17, 152, 47, 8, T->panel);
     if (!u->gps_fix) {
-        gfx_textc(&font_town, 80, 31, T->text, "Not built yet");
+        int dead = !u->gps_heard || u->now - u->gps_heard > 6000;
+        gfx_textc(&font_town, 80, 31, T->text, u->gps_off ? "GPS is off" : dead ? "Starting" : "Searching");
+        gfx_textc(&font_small, 80, 74, T->mut, u->gps_off ? "A/B switches it on" : dead && u->now > 20000 ? "No answer from the GPS" : "Needs a clear view of the sky");
+        if (!u->gps_off) gfx_textc(&font_small, 80, 92, T->mut, "A/B switches it off");
         return;
     }
     gfx_text(&font_small, 11, 20, T->mut, "Grid square");
     grid(s, u->lat, u->lon);
     gfx_text(&font_name, 11, 34, T->text, s);
     static const char *const pt[] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-    gfx_disc(133 * 16, 40 * 16 + 8, 17 * 16, T->acc);
-    gfx_disc(133 * 16, 40 * 16 + 8, 15 * 16, T->bg);
-    gfx_textc(&font_town, 133, 34, T->hot2, pt[(u->heading * 2 + 45) / 90 % 8]);
+    if (u->heading >= 0) gfx_disc(133 * 16, 40 * 16 + 8, 17 * 16, T->acc);
+    if (u->heading >= 0) gfx_disc(133 * 16, 40 * 16 + 8, 15 * 16, T->bg);
+    if (u->heading >= 0) gfx_textc(&font_town, 133, 34, T->hot2, pt[(u->heading * 2 + 45) / 90 % 8]);
     static const char *const lab[] = { "Latitude", "Longitude", "Altitude" };
     for (int i = 0; i < 3; i++) {
         gfx_text(&font_town, 7, 66 + i * 20, T->mut, lab[i]);
@@ -429,6 +498,8 @@ void ui_init(ui_t *u)
     for (unsigned i = 0; i < sizeof *u; i++) p[i] = 0;
     u->screen = SC_START;
     u->battery = 100;
+    u->heading = -1;
+    u->tz = 19;
 }
 
 /* ---- missed calls ---- */
@@ -469,6 +540,9 @@ void ui_tick(ui_t *u, uint32_t now)
 {
     u->now = now;
     if (u->wait.count && now - u->wait.last >= 10000) miss(u);
+    if (u->gps_fix && now - u->fixed_at > 10000) u->gps_fix = 0;
+    static uint32_t sec;
+    if (now / 1000 != sec || u->hour > 23) { sec = now / 1000; keep_time(u); }
 }
 
 static int step(int v, int n, int key)
@@ -524,7 +598,8 @@ void ui_key(ui_t *u, int key)
                 break;
             case 4: u->screen = SC_MISSED; u->cursor = u->unseen = 0; break;
             case 5: u->screen = SC_GPS; break;
-            case 6: u->screen = SC_COLORS; u->cursor = u->saved_theme; break;
+            case 6: u->screen = SC_CLOCK; u->cursor = (uint8_t)(u->tz + 1); break;
+            case 7: u->screen = SC_COLORS; u->cursor = u->saved_theme; break;
             default: u->screen = SC_ABOUT; break;
         }
         return;
@@ -548,6 +623,16 @@ void ui_key(ui_t *u, int key)
             u->screen = SC_HOME;
         }
         else if (key == KEY_BACK) u->screen = SC_MENU;
+        return;
+    case SC_GPS:
+        if (key == KEY_AB) { u->gps_off ^= 1; u->gps_fix = u->sats = 0; u->gps_heard = 0; }
+        else if (key == KEY_BACK || key == KEY_OK) u->screen = SC_MENU;
+        return;
+    case SC_CLOCK:
+        if (move) u->cursor = (uint8_t)step(u->cursor, ZONES_TIME + 1, key);
+        else if (key == KEY_BACK) u->screen = SC_MENU;
+        else if (key == KEY_OK && !u->cursor) u->h24 ^= 1;
+        else if (key == KEY_OK) { u->tz = (uint8_t)(u->cursor - 1); keep_time(u); u->screen = SC_MENU; }
         return;
     case SC_MISSED:                                       /* choosing one goes to its channel; A/B empties the list */
         if (move) u->cursor = (uint8_t)step(u->cursor, u->missed_n, key);

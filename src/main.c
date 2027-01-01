@@ -1,5 +1,6 @@
 #include "board.h"
 #include "gfx.h"
+#include "gps.h"
 #include "link.h"
 #include "radio.h"
 #include "rf.h"
@@ -85,12 +86,29 @@ static char *add_n(char *p, uint32_t v, uint32_t base)
 
 static int board, found;
 
+static uint32_t gps_bytes, gps_good;
+
+/* Two messages a second are all Kraken needs, so anything else is a sign that the receiver has just started. */
+static void gps(uint32_t now)
+{
+    static const char only[] = "$PCAS03,1,0,0,0,1,0,0,0*02\r\n";
+    static uint8_t off = 1;
+    static uint32_t asked;
+    if (ui.gps_off != off) { off = ui.gps_off; board_gps(!off); }
+    for (int c; (c = board_gps_byte()) >= 0;) {
+        int k = gps_byte(&ui, (uint8_t)c);
+        gps_bytes++;
+        if (k) gps_good++;
+        if (k == 1 && now - asked > 5000) { asked = now; board_gps_say(only); }
+    }
+}
+
 /* One line of facts for the PC, so a dark screen is not a dead end. */
 const char *link_facts(void)
 {
-    static char s[120];
+    static char s[170];
     static const uint8_t regs[] = { 0x00, 0x30, 0x38, 0x39, 0x67, 0x0C };
-    char *p = add(s, "KRAKEN 0.4 board M");
+    char *p = add(s, "KRAKEN 0.5 board M");
     p = add_n(p, board == BOARD_M4 ? 4 : 0, 10);
     p = add(p, " mhz ");
     p = add_n(p, board_mhz(), 10);
@@ -102,6 +120,12 @@ const char *link_facts(void)
     for (unsigned i = 0; i < sizeof regs; i++) { *p++ = ' '; p = add_n(p, rf_read(regs[i]), 16); }
     p = add(p, " key ");
     p = add_n(p, (uint32_t)(board_key() + 1), 10);
+    p = add(p, " gps ");
+    p = add_n(p, gps_bytes, 10);
+    *p++ = ' ';
+    p = add_n(p, gps_good, 10);
+    *p++ = ' ';
+    p = add_n(p, ui.gps_fix, 10);
     add(p, "\r\n");
     return s;
 }
@@ -120,6 +144,7 @@ void kraken_main(void)
 
     found = store_load();
     radio_init();
+    gfx_idle = board_listen;
     ui.no_transmit = !rf_can_send(14650000) || !rf_can_send(44600000);
     for (int i = 0; i < 2; i++)                           /* start in the first zone that has channels */
         while (found && !store_count(ui.zone[i])) ui.zone[i]++;
@@ -148,6 +173,8 @@ void kraken_main(void)
         if (pc == 2) board_restart();                     /* start again with the new channels */
         ui.pc = 0;
         if (now - keyed >= 8) { keyed = now; keys(now); }
+        ui_tick(&ui, now);
+        gps(now);
         if (found) radio_poll(&ui, now);
         if (ui.screen == SC_TX || ui.screen == SC_RX) changed = now;
         else if (now - changed > 5000) { changed = now; store_keep(&ui); }

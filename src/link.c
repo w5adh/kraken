@@ -1,6 +1,7 @@
 #include "link.h"
 #include "board.h"
 #include "gfx.h"
+#include "store.h"
 
 static const char hello[] = "PROGRAMCOLORPROU";
 static uint8_t in[70], have, on, wrote;
@@ -53,7 +54,9 @@ static int command(void)                 /* 0 = more to come, else how many byte
         if (in[3] != 64 || a > 0xFFC0) return 4;
         if (!flush()) return 4;
         for (int i = 0; i < 4; i++) out[i] = in[i];
-        nor_read(a, out + 4, 64);
+        uint32_t from = a == 0x8000 || a == 0x9000 ? store_baofeng(a) : a;
+        if (from || !a) nor_read(from, out + 4, 64);
+        else for (int i = 0; i < 64; i++) out[4 + i] = 0xFF;
         if (a < 0xF000) scramble(out + 4);
         board_send(out, 68);
         return 4;
@@ -61,6 +64,7 @@ static int command(void)                 /* 0 = more to come, else how many byte
         if (have < 4) return 0;
         if (in[3] != 64) return 4;
         if (have < 68) return 0;
+        if (a == 0x8000 || a == 0x9000) { board_send(&ack, 1); return 68; }      /* Baofeng's settings: taken, not kept */
         if ((a & 63) || !nor_may_write(a, 64)) return 68;            /* no answer: refused */
         if (sector != (a & ~0xFFFu)) {
             if (!flush()) return 68;

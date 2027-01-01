@@ -7,6 +7,7 @@
  *
  * Scenario lines (times in ms):  sig FREQ_10HZ LEVEL TONE T0 T1    key CODE T0 T1    ptt T0 T1
  *   send T FREQ_10HZ TONE POWER_WORD (0 0 0 = not transmitting)    pc FILE_IN FILE_OUT    save FILE
+ *   gps T SECONDS_OF_DAY DDMMYY SATS MOVING (UTC; date 0 = no fix)
  *   off T    update T    shot T NAME    hear T FREQ_10HZ (0 = silence)    end T
  */
 #include <stdint.h>
@@ -237,7 +238,7 @@ static void drive(int p, uint32_t set, uint32_t clr)
     if (p == A && (up >> 8 & 1) && (ncmd == 2 || ncmd == 0x20) && nn >= 32) {
         uint32_t a = naddr & 0xFFFFFF;
         if (!wel) die("memory chip change without permission", a);
-        if ((a >= 0xB000 && a < 0xD000) || a >= 0xE000) die("changed memory it must not touch", a);
+        if ((a >= 0xB000 && a < 0xC000) || (a >= 0x8000 && a < 0xA000) || a >= 0xE000) die("changed memory it must not touch", a);
         if (ncmd == 0x20) { memset(nor + (a & ~0xFFFu), 0xFF, 4096); erases++; busy_until = now() + 60; }
         else {
             if (pagen > 256 || (a & 255) + (uint32_t)pagen > 256) die("memory page overrun", a);
@@ -290,6 +291,62 @@ static int cable_ready(void)
     return 0;
 }
 
+/* ---- the GPS receiver: 9,600 baud, starts half a second after its power pin goes low ---- */
+static int gps_pin;
+static char g_line[700];
+static int g_n, g_at, g_have, g_lost, g_few;
+static uint8_t g_byte;
+static double g_up = -1, g_next, g_sec, g_gap;
+static uint32_t g_cr, g_brr;
+static long g_read, g_slow;
+static void sentence(const char *s)
+{
+    uint8_t x = 0;
+    for (const char *p = s; *p; p++) x ^= (uint8_t)*p;
+    g_n += sprintf(g_line + g_n, "$%s*%02X\r\n", s, x);
+}
+static ev_t *sky(char k) { for (int i = nev - 1; i >= 0; i--) if (ev[i].k == k && now() >= ev[i].a) return &ev[i]; return 0; }
+static void gps_run(void)
+{
+    double t = now();
+    int good = m0 ? (g_cr & 5) == 5 && (reg[A][0] >> 6 & 3) == 2 && (reg[A][8] >> 12 & 15) == 1 : (g_cr & 0x2004) == 0x2004 && (reg[A][0] >> 12 & 15) == 8 && lvl(PIN(A, 3));
+    if (lvl(gps_pin) || !is_output(gps_pin >> 4, gps_pin & 15)) { g_up = -1; g_n = g_at = g_few = 0; return; }
+    if (g_up < 0) { g_up = t; g_sec = t + 500; g_n = g_at = 0; sentence("GNTXT,01,01,01,ANTENNA OK"); g_next = g_sec; }
+    if (g_at >= g_n && t >= g_sec) {
+        ev_t *e = sky('g');
+        char b[160], hms[40];
+        g_n = g_at = 0;
+        long s = e ? (long)e->x + (long)((t - e->a) / 1000) : 0;
+        sprintf(hms, "%02ld%02ld%02ld.000", s / 3600 % 24, s / 60 % 60, s % 60);
+        if (e && e->y) {
+            sprintf(b, "GNGGA,%s,3508.2540,N,09739.5120,W,1,%02u,1.1,%d.5,M,-26.0,M,,", hms, e->z, 372); sentence(b);
+            sprintf(b, "GNRMC,%s,A,3508.2540,N,09739.5120,W,%s,%s,%06u,,,A", hms, e->b > 0 ? "12.40" : "0.10", e->b > 0 ? "43.20" : "", e->y); sentence(b);
+        } else { sentence("GNGGA,,,,,,0,00,25.5,,,,,,"); sentence("GNRMC,,V,,,,,,,,,,N"); }
+        if (!g_few) { sentence("GNVTG,,,,,,,,,N"); sentence("GPGSV,3,1,12,01,40,083,46,02,17,308,41,12,07,344,39,14,22,228,45"); sentence("GPGSV,3,2,12,01,40,083,46,02,17,308,41,12,07,344,39,14,22,228,45"); }
+        g_sec += 1000;
+        if (g_next < t) g_next = t;       /* never sooner than the last byte allows */
+    }
+    if (g_at < g_n && t >= g_next) {
+        if (good) { if (g_have) g_lost++; g_byte = (uint8_t)g_line[g_at]; g_have = 1; g_gap = t; }
+        g_at++;
+        g_next += 10000.0 / 9600;
+    }
+}
+static void gps_heard_from_us(uint8_t c)
+{
+    static char b[60];
+    static int n;
+    double baud = 48e6 / (g_brr ? g_brr : 1);
+    if (baud < 9450 || baud > 9750) die("GPS port at the wrong speed", g_brr);
+    if (m0 ? (reg[A][0] >> 4 & 3) != 2 || (reg[A][8] >> 8 & 15) != 1 : (reg[A][0] >> 8 & 15) != 0xB) die("spoke to the GPS without its pin", 0);
+    if (n < 59) b[n++] = (char)c;
+    if (c != '\n') return;
+    b[n] = 0;
+    n = 0;
+    if (strcmp(b, "$PCAS03,1,0,0,0,1,0,0,0*02\r\n")) die("unknown GPS command", 0);
+    if (g_up >= 0) g_few = 1;
+}
+
 static uint32_t rd(uint32_t a, int n)
 {
     uint32_t v = 0, o;
@@ -300,6 +357,9 @@ static uint32_t rd(uint32_t a, int n)
     if (unknown) die("touched the hardware on an unknown board", a);
     int p = port_of(a, &o);
     if (p >= 0) return o == (m0 ? 0x10u : 8u) ? inputs(p) : reg[p][o / 4];
+    if (a == (m0 ? 0x4001380Cu : 0x40013808u)) return 417;                 /* what the loader set for 115,200 baud */
+    if (a == (m0 ? 0x4000441Cu : 0x40004400u)) { if (!(rcc[7] >> 17 & 1)) die("GPS port has no clock", a); return (g_have ? 0x20u : 0) | 0x80u; }
+    if (a == (m0 ? 0x40004424u : 0x40004404u)) { if (g_have && now() - g_gap > 0.35) { static int k; g_slow++; if (getenv("GAPS") && k++ < 40) printf("  waited %.2f ms, read at %08x from %08x\n", now() - g_gap, R[15], R[14]); } g_have = 0; g_read++; return g_byte; }
     if (a >= 0x40021000 && a < 0x40021040) return rcc[(a - 0x40021000) / 4];
     if (!m0 && a >= 0x40010000 && a < 0x40010010) return afio[(a - 0x40010000) / 4];
     if (a == 0xE000E018) return tick_on ? 0xFFFFFF - (uint32_t)(steps & 0xFFFFFF) : 0;
@@ -318,6 +378,9 @@ static void finish(const char *how)
     int left = 0;
     if (save_to) { FILE *f = fopen(save_to, "wb"); fwrite(nor, 1, sizeof nor, f); fclose(f); }
     if (tx_file) fclose(tx_file);
+    if (g_read) printf("  GPS: %ld bytes read, %ld waited over 0.35 of their 1.04 ms, %d lost\n", g_read, g_slow, g_lost);
+    if (g_lost * 500 > g_read) { printf("  FAILED: too many GPS bytes lost\n"); failed = 1; }
+    if (!strcmp(how, "power let go") && !lvl(gps_pin)) { printf("  FAILED: GPS left on\n"); failed = 1; }
     if (rf[0x30] & 0xE) { printf("  FAILED: still transmitting\n"); failed = 1; }
     for (int i = 0; i < nev; i++) if (strchr("xht", ev[i].k) && !ev[i].done) left++;
     printf("  %s at %.0f ms, stack %u bytes, %s\n", how, now(), 0x200057F0 - low_sp, failed || left ? "FAILED" : "every check passed");
@@ -342,10 +405,19 @@ static void wr(uint32_t a, uint32_t v, int n)
             drive(p, 0, v & 0xFFFF);
             return;
         }
-        if (o < (m0 ? 4u : 8u) || (m0 && o == 0x0C)) { reg[p][o / 4] = v; return; }
+        if (o < (m0 ? 4u : 8u) || (m0 && (o == 0x0C || (o == 0x20 && p == A)))) { reg[p][o / 4] = v; return; }
         die("wrote an unexpected port register", a);
     }
-    if (a == (m0 ? 0x40021014u : 0x40021018u)) {
+    if (a >= 0x40004400 && a < 0x40004440) {
+        if (!(rcc[7] >> 17 & 1)) die("GPS port has no clock", a);
+        uint32_t r = a - 0x40004400;
+        if (r == (m0 ? 0x0Cu : 8u)) g_brr = v;
+        else if (r == (m0 ? 0u : 0x0Cu)) g_cr = v;
+        else if (r == (m0 ? 0x28u : 4u)) gps_heard_from_us((uint8_t)v);
+        else if (!(m0 && r == 0x20)) die("wrote an unexpected GPS port register", a);
+        return;
+    }
+    if (a == (m0 ? 0x40021014u : 0x40021018u) || a == 0x4002101C) {
         if (~v & rcc[(a - 0x40021000) / 4]) die("turned a clock off", v);
         rcc[(a - 0x40021000) / 4] = v;
         return;
@@ -567,6 +639,7 @@ int main(int c, char **v)
     tx1 = m0 ? PIN(CC, 2) : PIN(A, 12); tx2 = m0 ? PIN(CC, 3) : PIN(CC, 7);
     sel = m0 ? PIN(A, 12) : PIN(CC, 2); sw = m0 ? PIN(CC, 0) : PIN(CC, 1);
     row0 = m0 ? 8 : 9;
+    gps_pin = m0 ? PIN(CC, 1) : PIN(CC, 0);
     char line[200], k[20];
     f = fopen(v[4], "r");
     while (fgets(line, sizeof line, f)) {
@@ -579,6 +652,7 @@ int main(int c, char **v)
         else if (!strcmp(k, "update")) { e->k = 'u'; sscanf(line, "%*s %lf", &e->a); }
         else if (!strcmp(k, "shot")) { e->k = 'x'; sscanf(line, "%*s %lf %39s", &e->a, e->name); }
         else if (!strcmp(k, "hear")) { e->k = 'h'; sscanf(line, "%*s %lf %u", &e->a, &e->x); }
+        else if (!strcmp(k, "gps")) { e->k = 'g'; sscanf(line, "%*s %lf %u %u %u %lf", &e->a, &e->x, &e->y, &e->z, &e->b); }
         else if (!strcmp(k, "send")) { e->k = 't'; sscanf(line, "%*s %lf %u %u %x", &e->a, &e->x, &e->z, &e->y); }
         else if (!strcmp(k, "save")) { static char n3[90]; sscanf(line, "%*s %89s", n3); save_to = n3; continue; }
         else if (!strcmp(k, "pc")) {
@@ -607,7 +681,7 @@ int main(int c, char **v)
     R[13] = rd(0x08001000, 4);
     R[15] = rd(0x08001004, 4) & ~1u;
     printf("%s, image %zu bytes\n", v[2], n);
-    while (steps++ < (unknown ? 2000000ull : 200000000000ull)) { step(); if (!(steps & 0xFFF)) look(); }
+    while (steps++ < (unknown ? 2000000ull : 200000000000ull)) { step(); if (!(steps & 63)) gps_run(); if (!(steps & 0xFFF)) look(); }
     if (unknown) { printf("  unknown processor: 2,000,000 instructions, nothing touched\n"); return 0; }
     die("ran out of time", 0);
 }

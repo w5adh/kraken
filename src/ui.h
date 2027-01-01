@@ -21,7 +21,8 @@ typedef struct {
     uint16_t bg, panel, low, line, arm, acc, hot, hotarm, hot2, text, mut;
 } theme_t;
 
-enum { SC_START, SC_HOME, SC_RX, SC_TX, SC_LOCKED, SC_MENU, SC_CHANNELS, SC_ZONES, SC_SCOPE, SC_GPS, SC_COLORS, SC_ABOUT, SC_MISSED };
+enum { SC_START, SC_HOME, SC_RX, SC_TX, SC_LOCKED, SC_MENU, SC_CHANNELS, SC_ZONES, SC_SCOPE, SC_GPS, SC_COLORS, SC_ABOUT, SC_MISSED, SC_CLOCK };
+#define ZONES_TIME 32                                     /* seven US ones, then UTC -12 to +12 */
 enum { REF_LOCK, REF_BAND, REF_TIME };                  /* locked, outside this radio's bands, talked too long */
 enum { KEY_UP, KEY_DOWN, KEY_OK, KEY_BACK, KEY_AB, KEY_PTT_ON, KEY_PTT_OFF };
 
@@ -40,11 +41,17 @@ typedef struct {
     uint8_t pc;                                           /* the PC is reading or writing channels */
     uint8_t meter;                                        /* lit suckers, 0 to 10 */
     uint8_t battery;                                      /* 0 to 100, 255 = not known */
-    uint8_t hour, minute;                                 /* hour 255 = not known */
+    uint8_t second, hour, minute;                                 /* hour 255 = not known */
     uint16_t seconds;                                     /* of this call */
     uint8_t gps_fix, sats;
     int32_t lat, lon;                                     /* ten-thousandths of a degree */
-    int16_t alt_ft, heading;
+    int16_t alt_ft, heading;                              /* heading -1 = standing still */
+    uint8_t gps_off;                                      /* the user switched the receiver off */
+    uint8_t timed;                                        /* the clock has been set */
+    uint8_t tz, h24;                                      /* a row of the time zone list; 24-hour clock */
+    uint16_t day;                                         /* days since January 1, 2000 when the time was last set; 0 = not known */
+    uint32_t utc, utc_at;                                 /* seconds into that day, and the ms it was read */
+    uint32_t gps_heard, fixed_at;                         /* ms; 0 = nothing from the receiver yet */
     missed_t missed[MISSED];                              /* newest first; kept until the radio is switched off */
     uint8_t missed_n, unseen;                             /* unseen: calls since the list was last opened */
     missed_t wait;                                        /* a call that just ended; a key press within ten seconds clears it */
@@ -74,6 +81,7 @@ void ui_heard(ui_t *u, int zone, int chan, uint32_t from, uint32_t to);  /* a ca
 void ui_tick(ui_t *u, uint32_t now);                      /* call often */
 void ui_draw(const ui_t *u);                              /* draws the current strip */
 int ui_fit(const char *call, const char *place, int w, const struct font_s **f, const struct font_s **p);
+int ui_zone_from(int hours);                              /* the time zone row for Baofeng's own setting */
 int ui_split(const char *name, char *call, char *place);  /* 1 = CALLSIGN/PLACE */
 
 #endif

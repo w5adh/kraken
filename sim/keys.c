@@ -30,7 +30,7 @@ int main(void)
         if (k == KEY_PTT_ON) held = 1;
         if (k == KEY_PTT_OFF) held = 0;
         for (int i = 0; i < 2; i++) { MUST(u.zone[i] < store_zones()); MUST(u.chan[i] < store_count(u.zone[i])); }
-        MUST(u.theme < THEMES && u.saved_theme < THEMES && u.menu < 8 && u.missed_n <= MISSED && (!u.missed_n || u.cursor < 100) && u.active < 2);
+        MUST(u.theme < THEMES && u.saved_theme < THEMES && u.menu < 9 && u.missed_n <= MISSED && (!u.missed_n || u.cursor < 100) && u.active < 2);
         store_get(u.zone[u.active], u.chan[u.active], &c);
         if (c.tx == 16247500) { noaa++; MUST(u.screen != SC_TX); }
         if (u.screen == SC_TX) { tx++; MUST(held); MUST(ui_can_transmit(&c)); }

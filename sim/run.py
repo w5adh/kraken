@@ -22,6 +22,15 @@ def record(name, rx, tx=0, rtone=0, ttone=0, narrow=False, scan=True, power=0):
     return r + name.encode("ascii").ljust(12, b"\0")[:12]
 
 
+def crc16(d):
+    c = 0
+    for b in d:
+        c ^= b << 8
+        for _ in range(8):
+            c = (c << 1 ^ 0x1021 if c & 0x8000 else c << 1) & 0xFFFF
+    return c
+
+
 def memory(zones):
     m = bytearray(b"\xff" * 65536)
     for z, (name, chans) in enumerate(zones):
@@ -34,7 +43,12 @@ def memory(zones):
             m[0xF000 + level * 64 + i] = top - i
     m[0xF210:0xF21B] = bytes([13, 63, 52, 31, 31, 0, 8, 0, 0, 0, 8])
     m[0xF230:0xF240] = bytes([1, 0x36, 0x01, 0x74, 0x01, 1, 0, 4, 0x80, 4, 1, 0x20, 2, 0x60, 2, 0])
-    m[0x8000:0x8040] = bytes(range(1, 65))
+    # Baofeng's own settings, as its running logs hold them: two used records, then the current one
+    for at, size, rec in ((0x8000, 0x42, bytes(range(1, 65))), (0x9000, 0x60, bytes(0x3B) + bytes([6]) + bytes(0x5E - 0x3C))):
+        m[at] = 0xFC
+        for i in range(3):
+            body = rec if i == 2 else bytes([0x77]) * len(rec)
+            m[at + 16 + i * size:at + 16 + (i + 1) * size] = body + crc16(body).to_bytes(2, "little")
     return bytes(m)
 
 

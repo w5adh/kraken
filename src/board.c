@@ -8,7 +8,7 @@ enum { A, B, C, D, F = 5 };
 typedef struct {
     uint32_t base[6];
     uint8_t in, out, set, clr;                            /* port register offsets */
-    uint8_t lcd_wr, rx_vhf, rx_uhf, tx_vhf, tx_uhf, audio_sel, switch_off, lamp;
+    uint8_t lcd_wr, rx_vhf, rx_uhf, tx_vhf, tx_uhf, audio_sel, switch_off, lamp, gps;
     uint8_t row0;                                         /* the first of four key rows on port B */
     uint8_t keys[20];                                     /* five rows of PB5, PB4, PB3, PB2 */
     uint16_t outs[6], rest[6], ups[6];                    /* outputs, their resting levels, inputs with pull-ups */
@@ -17,14 +17,14 @@ typedef struct {
 static const board_t boards[2] = {
     {   /* Cortex-M0 */
         { 0x48000000, 0x48000400, 0x48000800, 0x48000C00, 0, 0x48001400 }, 0x10, 0x14, 0x18, 0x28,
-        PIN(F, 6), PIN(C, 13), PIN(C, 6), PIN(C, 2), PIN(C, 3), PIN(A, 12), PIN(C, 0), PIN(D, 2), 8,
+        PIN(F, 6), PIN(C, 13), PIN(C, 6), PIN(C, 2), PIN(C, 3), PIN(A, 12), PIN(C, 0), PIN(D, 2), PIN(C, 1), 8,
         { 255, 1, 0, 255, 9, 13, 17, 5, 8, 12, 16, 2, 7, 11, 15, 4, 6, 10, 14, 3 },
         { 0x1B14, 0xFF41, 0xFFFE, 0x0004, 0, 0x00F0 }, { 0xF7E4, 0xFFFF, 0x9CB3, 0, 0, 0x00E0 },
         { 0xC40B & ~3, 0x00BE, 0x0001, 0, 0, 0 },
     },
     {   /* Cortex-M4 */
         { 0x40010800, 0x40010C00, 0x40011000, 0x40011400, 0, 0x40011C00 }, 0x08, 0x0C, 0x10, 0x14,
-        PIN(B, 7), PIN(C, 13), PIN(C, 6), PIN(A, 12), PIN(C, 7), PIN(C, 2), PIN(C, 1), PIN(C, 9), 9,
+        PIN(B, 7), PIN(C, 13), PIN(C, 6), PIN(A, 12), PIN(C, 7), PIN(C, 2), PIN(C, 1), PIN(C, 9), PIN(C, 0), 9,
         { 255, 1, 0, 255, 6, 7, 8, 5, 10, 11, 12, 4, 14, 15, 16, 3, 9, 13, 17, 2 },
         { 0x5B14, 0xFFC1, 0xFFFD, 0x0004, 0, 0x00F0 }, { 0x47EC, 0xFF9D, 0x9C35, 0, 0, 0x00E0 },
         { 0x840B & ~3, 0x003E, 0x0002, 0, 0, 0 },
@@ -154,6 +154,7 @@ int board_switched_off(void) { return in(P->switch_off); }
 void board_power_cut(void)
 {
     board_lamp(0);
+    hi(P->gps);
     board_audio(0);
     board_path(PATH_NONE);
     board_backlight(0);
@@ -186,6 +187,13 @@ uint32_t board_mhz(void) { return per_us; }
 static uint32_t core_mhz(void)
 {
     uint32_t c = REG(0x40021004), f = 8, sw = c >> 2 & 3;
+    /* The loader set the cable's port to 115,200 baud from this same clock, so its divider gives the speed. */
+    uint32_t div = REG(m0 ? 0x4001380C : 0x40013808) & 0xFFFF, pre = c >> (m0 ? 8 : 11) & 7;
+    if (div && (!m0 || !(REG(0x40021030) & 3))) {
+        f = (div * 1152 + 5000) / 10000 << (pre & 4 ? (pre & 3) + 1 : 0);
+        if (f >= 4 && f <= 200) return f;
+        f = 8;
+    }
     if (sw == 2 && m0) {
         uint32_t src = c >> 15 & 3, mul = (c >> 18 & 15) + 2;
         f = src ? 8 / ((REG(0x4002102C) & 15) + 1) : 4;
@@ -204,6 +212,7 @@ static uint32_t since(void)
 {
     uint32_t v = REG(0xE000E018), d = (last - v) & 0xFFFFFF;
     last = v;
+    board_listen();
     part += d;
     while (part >= per_us * 1000) { part -= per_us * 1000; ms++; }
     return d;
@@ -244,8 +253,57 @@ void delay_ms(uint32_t n)
 static uint8_t queue[128], q_in, q_out, clean;
 static uint32_t t_byte;
 
+/* ---- the GPS receiver, on the second serial port: PA2 out, PA3 in, 9,600 baud ---- */
+
+#define G_SR (m0 ? 0x4000441Cu : 0x40004400u)
+static uint8_t g_queue[256], g_in, g_out, g_on;
+static const char *g_say;
+
+void board_gps(int on)
+{
+    g_on = 0;
+    g_say = 0;
+    if (!on) { hi(P->gps); return; }
+    uint32_t c = REG(0x40021004), a = P->base[A], div;
+    REG(0x4002101C) |= 1u << 17;
+    if (m0) {
+        REG(a + 0x20) = (REG(a + 0x20) & ~0xFF00u) | 0x1100;                 /* PA2, PA3: the serial port */
+        REG(a) = (REG(a) & ~(15u << 4)) | 10u << 4;
+        div = per_us * 1000000 / 9600 >> (c >> 10 & 1 ? (c >> 8 & 3) + 1 : 0);
+        REG(0x40004400) = 0;
+        REG(0x4000440C) = div;
+        REG(0x40004400) = 0xD;
+    } else {
+        REG(a) = (REG(a) & ~0xFF00u) | 0x8B00;
+        hi(PIN(A, 3));
+        div = per_us * 1000000 / 9600 >> (c >> 10 & 1 ? (c >> 8 & 3) + 1 : 0);
+        REG(0x40004408) = div;
+        REG(0x4000440C) = 0x200C;
+    }
+    lo(P->gps);
+    g_on = 1;
+}
+
+void board_gps_say(const char *s) { g_say = s; }
+int board_gps_byte(void) { return g_in == g_out ? -1 : g_queue[g_out++]; }
+
+static void gps_port(void)
+{
+    uint32_t s = REG(G_SR);
+    if (m0 && (s & 15)) REG(0x40004420) = 15;
+    if (s >> 5 & 1) {
+        uint8_t c = (uint8_t)REG(m0 ? 0x40004424 : 0x40004404);
+        if ((uint8_t)(g_in + 1) != g_out) g_queue[g_in++] = c;
+    }
+    if (g_say && (s >> 7 & 1)) {
+        REG(m0 ? 0x40004428 : 0x40004404) = (uint8_t)*g_say++;
+        if (!*g_say) g_say = 0;
+    }
+}
+
 void board_restart(void)
 {
+    hi(P->gps);
     board_audio(0);
     board_path(PATH_NONE);
     REG(0xE000ED0C) = 0x05FA0004;
@@ -254,8 +312,16 @@ void board_restart(void)
 
 /* Takes in what has arrived. If the flashing page asks for update mode, restart, so that the loader
  * is listening. Same request the UV-32 family's tools send. */
+static void listen(void);
+
+void board_listen(void)
+{
+    if (g_on) gps_port();
+}
+
 static void listen(void)
 {
+    if (g_on) gps_port();
     static const uint8_t ask[8] = { 0xAA, 0x42, 0, 0, 0, 0x83, 0xF4, 0xEF };
     static uint8_t n;
     uint32_t s = REG(U_SR);
@@ -379,7 +445,7 @@ void nor_read(uint32_t a, void *out, int n)
 int nor_may_write(uint32_t a, int n)
 {
     uint32_t e = a + (uint32_t)n;
-    return n > 0 && (e <= 0x9000 || (a >= 0x9000 && e <= 0xB000) || (a >= 0xD000 && e <= 0xE000));
+    return n > 0 && (e <= 0x8000 || (a >= 0xA000 && e <= 0xB000) || (a >= 0xC000 && e <= 0xE000));
 }
 
 static void nor_command(uint8_t c, uint32_t a, int with)
@@ -505,6 +571,7 @@ void lcd_pixels(const uint16_t *p, int n)
     lo(LCD_CS);
     while (n--) {
         uint32_t v = *p++;
+        if (!(n & 31)) board_listen();
         byte_out(v >> 8);
         byte_out(v);
     }

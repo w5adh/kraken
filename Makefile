@@ -3,7 +3,7 @@
 $(shell mkdir -p build)
 CC = clang
 CFLAGS = --target=armv6m-none-eabi -mcpu=cortex-m0 -mthumb -Os -ffreestanding -fno-builtin -ffunction-sections -fdata-sections -Wall -Wextra -Wno-missing-field-initializers -Werror -std=gnu11
-SRC = src/start.c src/main.c src/board.c src/gfx.c src/ui.c src/assets.c src/rf.c src/dcs.c src/radio.c src/store_radio.c src/link.c
+SRC = src/start.c src/main.c src/board.c src/gfx.c src/ui.c src/gps.c src/assets.c src/rf.c src/dcs.c src/radio.c src/store_radio.c src/link.c
 DEP = $(SRC) $(wildcard src/*.h) kraken.ld
 all: build/kraken.bin build/backup.bin
 build/kraken.elf: $(DEP)
@@ -15,21 +15,25 @@ build/%.bin: build/%.elf
 build/radio: sim/radio.c src/dcs.c
 	gcc -O2 -Wall -Wextra -Wno-missing-field-initializers -Isrc -ffunction-sections -Wl,--gc-sections -o $@ sim/radio.c src/dcs.c
 build/names: sim/names.c $(DEP)
-	gcc -O2 -Wall -Wextra -Isrc -o $@ sim/names.c src/ui.c src/dcs.c src/gfx.c src/assets.c
+	gcc -O2 -Wall -Wextra -Isrc -o $@ sim/names.c src/ui.c src/gps.c src/dcs.c src/gfx.c src/assets.c
+build/gps_unit: sim/gps_unit.c $(DEP)
+	gcc -Wno-missing-field-initializers -O2 -g -fsanitize=address,undefined -Wall -Wextra -Isrc -o $@ sim/gps_unit.c src/gps.c src/ui.c src/dcs.c src/gfx.c src/assets.c
 build/keys: sim/keys.c $(DEP)
-	gcc -Wno-missing-field-initializers -O2 -g -fsanitize=address,undefined -Wall -Wextra -Isrc -o $@ sim/keys.c src/ui.c src/dcs.c src/gfx.c src/assets.c src/store_demo.c
+	gcc -Wno-missing-field-initializers -O2 -g -fsanitize=address,undefined -Wall -Wextra -Isrc -o $@ sim/keys.c src/ui.c src/gps.c src/dcs.c src/gfx.c src/assets.c src/store_demo.c
 build/readback: sim/readback.c src/store_radio.c
 	gcc -O2 -Wall -Wextra -Wno-missing-field-initializers -fsanitize=address,undefined -Isrc -o $@ sim/readback.c src/store_radio.c
 build/kraken.wasm: web/web.c $(DEP)
-	clang --target=wasm32 -O2 -nostdlib -ffreestanding -fno-builtin -Wall -Wextra -Isrc -Wl,--no-entry -Wl,-z,stack-size=16384 -o $@ web/web.c src/ui.c src/dcs.c src/gfx.c src/assets.c
+	clang --target=wasm32 -O2 -nostdlib -ffreestanding -fno-builtin -Wall -Wextra -Isrc -Wl,--no-entry -Wl,-z,stack-size=16384 -o $@ web/web.c src/ui.c src/gps.c src/dcs.c src/gfx.c src/assets.c
 site: build/kraken.bin build/backup.bin build/kraken.wasm
 	python3 site/build.py
-test: build/readback build/keys build/radio build/kraken.bin build/backup.bin
+test: build/gps_unit build/readback build/keys build/radio build/kraken.bin build/backup.bin
 	build/keys
+	build/gps_unit
 	python3 sim/run.py
 	build/readback build/sim/memory.bin settings
 	python3 sim/cable.py
 	python3 sim/missed.py
+	python3 sim/gps.py
 	python3 sim/transmit.py
 	python3 sim/backup.py
 clean:

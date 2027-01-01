@@ -6,17 +6,19 @@ from playwright.sync_api import sync_playwright
 os.chdir(os.path.dirname(os.path.abspath(__file__)))
 wasm = base64.b64encode(open("../build/kraken.wasm", "rb").read()).decode()
 sample = json.load(open("sample.json"))
-JS = """async ([w, sample, theme, steps]) => {
+JS = r"""async ([w, sample, theme, steps]) => {
   const {instance:{exports:x}} = await WebAssembly.instantiate(Uint8Array.from(atob(w), c => c.charCodeAt(0)), {});
   const text = s => { const m = new Uint8Array(x.memory.buffer, x.text_in(), 16); m.fill(0); [...s].forEach((c, i) => m[i] = c.charCodeAt(0)); };
   sample.forEach(([z, l], i) => { text(z); x.add_zone(i); l.forEach(([n, rx, tx, t, f]) => { text(n); x.add_chan(i, rx, tx, t, f || 0); }); });
   for (let i = sample.length; i < 10; i++) { text('ZONE ' + (i + 1)); x.add_zone(i); }
-  x.start(1, 0);
+  x.start(1, 0); x.hours(-6);
+  const say = t => { let c = 0; for (const k of t) c ^= k.charCodeAt(0); for (const k of '$' + t + '*' + c.toString(16).toUpperCase().padStart(2, '0') + '\r\n') x.gps(k.charCodeAt(0)); };
+  const sky = () => { say('GNGGA,002400.000,3906.0000,N,09434.8000,W,1,11,0.9,277.0,M,-28.0,M,,'); say('GNRMC,002400.000,A,3906.0000,N,09434.8000,W,14.0,45.0,010127,,,A'); x.tick(9e6 + 1000); };
   const key = {menu: 2, up: 0, down: 1, back: 3, ab: 4, talk: 5};
   if (steps[0] !== 'start') {
     x.press(3);
-    if (theme) { for (const k of [2, 1, 1, 1, 1, 1, 1, 2]) x.press(k); for (let i = 0; i < theme; i++) x.press(1); x.press(2); x.press(3); }
-    for (const s of steps) { if (typeof s === 'number') x.seconds(s); else if (s === 'gone') { x.tick(9e6); x.miss(0, 0, 7e5, 3); x.miss(1, 1, 5e5, 1); x.miss(0, 1, 1.3e5, 2); } else if (s.startsWith('rx')) x.receive(1, +s.slice(2)); else x.press(key[s]); }
+    if (theme) { for (const k of [2, 1, 1, 1, 1, 1, 1, 1, 2]) x.press(k); for (let i = 0; i < theme; i++) x.press(1); x.press(2); x.press(3); }
+    for (const s of steps) { if (s === 'sky') { x.tick(9e6); sky(); } else if (typeof s === 'number') x.seconds(s); else if (s === 'gone') { x.tick(9e6); x.miss(0, 0, 7e5, 3); x.miss(1, 1, 5e5, 1); x.miss(0, 1, 1.3e5, 2); sky(); } else if (s.startsWith('rx')) x.receive(1, +s.slice(2)); else x.press(key[s]); }
   }
   const c = document.createElement('canvas'); c.width = 480; c.height = 384;
   const d = document.createElement('canvas'); d.width = 160; d.height = 128;
@@ -26,7 +28,7 @@ JS = """async ([w, sample, theme, steps]) => {
 }"""
 D = "down"
 SHOTS = {"startup": (0, ["start"]), "home": (0, []), "receiving": (0, ["rx8", 12]), "transmitting": (0, ["talk", 4]), "listen": (0, ["up", "up", "talk"]),
-         "menu": (0, ["menu"]), "channels": (0, ["menu", "menu"]), "zones": (0, ["menu", D, "menu"]), "missed": (0, ["gone", "back"]), "missed-home": (0, ["gone"]), "colors": (0, ["menu", D, D, D, D, D, D, "menu"]), "about": (0, ["menu", D, D, D, D, D, D, D, "menu"]),
+         "menu": (0, ["menu"]), "channels": (0, ["menu", "menu"]), "zones": (0, ["menu", D, "menu"]), "missed": (0, ["gone", "back"]), "missed-home": (0, ["gone"]), "gps": (0, ["sky", "menu", D, D, D, D, D, "menu"]), "clock": (0, ["sky", "menu", D, D, D, D, D, D, "menu"]),
          "scope": (0, ["ab", "menu", D, D, D, "menu"])}
 NAMES = ["abyss", "blood-tide", "kelp", "treasure", "deep-violet", "ice", "sandbar", "ink", "night-watch", "daylight"]
 SHOTS.update({"color-" + n: (i, [[], ["rx7", 9], ["menu"]][i % 3]) for i, n in enumerate(NAMES)})

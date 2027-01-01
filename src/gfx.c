@@ -2,12 +2,15 @@
 
 uint16_t gfx_buf[LCD_W * STRIP_H];
 static int top;
+void (*gfx_idle)(void);
+
+static inline void idle(void) { if (gfx_idle) gfx_idle(); }
 
 void gfx_strip(int y0) { top = y0; }
 
 void gfx_clear(uint16_t c)
 {
-    for (int i = 0; i < LCD_W * STRIP_H; i++) gfx_buf[i] = c;
+    for (int i = 0; i < LCD_W * STRIP_H; i++) { if (!(i & 255)) idle(); gfx_buf[i] = c; }
 }
 
 /* a = 0 (keep what is there) to 16 (all c) */
@@ -29,6 +32,7 @@ void gfx_px(int x, int y, int a, uint16_t c)
 
 static void hline(int x0, int x1, int y, uint16_t c)      /* x1 is one past the end */
 {
+    idle();
     y -= top;
     if ((unsigned)y >= STRIP_H) return;
     if (x0 < 0) x0 = 0;
@@ -89,6 +93,7 @@ void gfx_disc(int cx, int cy, int r, uint16_t c)
     rows(y0, y1 - y0 + 1, &a, &b);
     for (; a < b; a++)
         for (int x = (cx - r) >> 4; x <= ((cx + r) >> 4) + 1; x++) {
+            idle();
             int dx = x * 16 + 8 - cx, dy = a * 16 + 8 - cy;
             int cov = r + 8 - (int)root((uint32_t)(dx * dx + dy * dy));
             gfx_px(x, a, cov > 16 ? 16 : cov, c);
@@ -116,6 +121,7 @@ int gfx_text(const font_t *f, int x, int y, uint16_t c, const char *s)
         int a, b;
         rows(y + g->y, g->h, &a, &b);
         for (; a < b; a++) {
+            idle();
             uint32_t n = g->off + (uint32_t)(a - y - g->y) * g->w;
             for (int i = 0; i < g->w; i++, n++) {
                 int v = f->bits[n >> 1];
@@ -143,6 +149,7 @@ void gfx_mask(int x, int y, int w, int h, const uint8_t *bits, uint16_t c)
     int a, b;
     rows(y, h, &a, &b);
     for (; a < b; a++) {
+        idle();
         uint32_t n = (uint32_t)((a - y) * w);
         for (int i = 0; i < w; i++, n++) {
             int v = bits[n >> 1];

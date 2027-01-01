@@ -1,7 +1,11 @@
 /* The channels Baofeng's programming software put in the radio, read as they are.
  * 1,000 records of 32 bytes from address 0: ten zones of 100. Zone names are at 0xA200.
- * Kraken's own settings (locks, colors, where you were) sit in a gap Baofeng's software leaves empty,
- * from 0x8100: a line is added each time something changes, and the gap is wiped only when it is full. */
+ * Kraken's own settings (locks, colors, where you were) go in the 4 KB at 0xC000, which neither of
+ * Baofeng's firmware files uses, and only if it is blank: a line is added each time something changes,
+ * and it is wiped only when it is full.
+ *
+ * Baofeng keeps its own settings at 0x8000 and 0x9000 as running logs: a row of bits says how many
+ * records have been used, and each record ends in a checksum. Kraken reads those and never writes them. */
 #include "store.h"
 #include "board.h"
 #include "rf.h"
@@ -122,14 +126,34 @@ void store_set_lock(int z, int n, int on)
     else locked[i >> 5] &= ~(1u << (i & 31));
 }
 
+/* ---- Baofeng's settings ---- */
+
+uint32_t store_baofeng(uint32_t a)
+{
+    int size = a == 0x8000 ? 0x42 : 0x60, most = a == 0x8000 ? 61 : 42, i = 0;
+    uint8_t b[16];
+    uint16_t c = 0;
+    nor_read(a, b, 8);
+    while (i < most && !(b[i >> 3] >> (i & 7) & 1)) i++;
+    if (i == most) return 0;
+    a += 16 + (uint32_t)(i * size);
+    for (int k = 0; k < size - 2; k++) {
+        if (!(k & 15)) nor_read(a + (uint32_t)k, b, 16);
+        c ^= (uint16_t)(b[k & 15] << 8);
+        for (int j = 0; j < 8; j++) c = (uint16_t)(c & 0x8000 ? c << 1 ^ 0x1021 : c << 1);
+    }
+    nor_read(a + (uint32_t)size - 2, b, 2);
+    return c == (b[0] | b[1] << 8) ? a : 0;
+}
+
 /* ---- Kraken's own settings ---- */
 
-#define LOG 0x8100
+#define LOG 0xC000
 #define LINE 160
-#define LINES 24                                          /* up to 0x9000 */
+#define LINES 25
 
 typedef struct {
-    uint8_t mark, theme, active, zone[2], chan[2], spare[9];
+    uint8_t mark, theme, active, zone[2], chan[2], gps_off, tz, h24, spare[6];          /* tz: one more than the row; 0 = never chosen */
     uint32_t locked[32];
     uint32_t check[4];
 } line_t;
@@ -163,16 +187,22 @@ void store_recall(ui_t *u)
         nor_read(LOG + (uint32_t)i * LINE, &l, sizeof l);
         if (l.mark == 'K' && l.check[0] == sum(&l)) { kept = l; at = i; first = 0; }
     }
-    if (first) { if (!blank(LOG, LINE * LINES)) at = -2; return; }
+    uint32_t was = store_baofeng(0x9000);
+    uint8_t z = 255;
+    if (was) nor_read(was + 0x3B, &z, 1);                 /* the time zone set in Baofeng's menu or software */
+    u->tz = (uint8_t)ui_zone_from(z > 24 ? 99 : z - 12);
+    if (first) { if (!blank(LOG, 4096)) at = -2; return; }
     for (int i = 0; i < 32; i++) locked[i] = kept.locked[i];
     if (kept.theme < THEMES) u->theme = u->saved_theme = kept.theme;
+    u->gps_off = kept.gps_off == 1;
+    u->h24 = kept.h24 == 1;
+    if (kept.tz && kept.tz <= ZONES_TIME) u->tz = (uint8_t)(kept.tz - 1);
     if (kept.active < 2) u->active = kept.active;
     for (int i = 0; i < 2; i++)
         if (kept.zone[i] < 10 && kept.chan[i] < counts[kept.zone[i]]) { u->zone[i] = kept.zone[i]; u->chan[i] = kept.chan[i]; }
 }
 
-/* Saves if anything changed. The sector also holds the VFO settings of Baofeng's firmware, so when the
- * gap is full they are carried across. */
+/* Saves if anything changed. */
 void store_keep(const ui_t *u)
 {
     line_t l;
@@ -183,6 +213,9 @@ void store_keep(const ui_t *u)
     l.mark = 'K';
     l.theme = u->saved_theme;
     l.active = u->active;
+    l.gps_off = u->gps_off;
+    l.tz = (uint8_t)(u->tz + 1);
+    l.h24 = u->h24;
     for (int i = 0; i < 2; i++) { l.zone[i] = u->zone[i]; l.chan[i] = u->chan[i]; }
     for (int i = 0; i < 32; i++) l.locked[i] = locked[i];
     l.check[0] = sum(&l);
@@ -191,9 +224,7 @@ void store_keep(const ui_t *u)
     int next = at + 1;
     while (next < LINES && !blank(LOG + (uint32_t)next * LINE, LINE)) next++;
     if (next >= LINES) {
-        static uint8_t head[256];
-        nor_read(0x8000, head, sizeof head);
-        if (!nor_erase(0x8000) || !nor_program(0x8000, head, sizeof head)) { at = -2; return; }
+        if (!nor_erase(LOG)) { at = -2; return; }
         next = 0;
     }
     if (nor_program(LOG + (uint32_t)next * LINE, &l, sizeof l)) kept = l;

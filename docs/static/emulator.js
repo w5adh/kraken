@@ -3,7 +3,7 @@
 let plug = null;
 const read = () => { try { plug = unpack(JSON.parse(localStorage.getItem("kraken-draft"))); } catch (e) { plug = null; } return plug; };
 /* ---- the emulator: Kraken's own screen and key code ---- */
-const names = ["Startup", "Home", "Receiving", "Transmitting", "Listen only", "Menu", "Channels", "Zones", "Band scope", "GPS", "Colors", "About", "Missed calls"];
+const names = ["Startup", "Home", "Receiving", "Transmitting", "Listen only", "Menu", "Channels", "Zones", "Band scope", "GPS", "Colors", "About", "Missed calls", "Clock"];
 let fill = null;
 $("pad").append(..."1 2 3 4 5 6 7 8 9 * 0 #".split(" ").map(t => { const k = { 2: 0, 8: 1, 5: 2, "*": 3, 0: 4 }[t]; return el("button", { ...(k === undefined ? { disabled: true } : { "data-k": k }), "aria-label": t === "*" ? "Star" : t === "#" ? "Pound" : t }, t); }));
 $("eMine").onclick = () => fill && fill(true);
@@ -12,9 +12,20 @@ WebAssembly.instantiate(b64(KRAKEN.screen), {}).then(({ instance: { exports: x }
   const text = s => { const m = new Uint8Array(x.memory.buffer, x.text_in(), 16); m.fill(0); [...s].slice(0, 12).forEach((c, i) => { m[i] = c.charCodeAt(0) & 127; }); };
   const screens = [...document.querySelectorAll(".lcd")].map(c => c.getContext("2d"));
   let t0 = Date.now(), calling = false, held = false, last = -1;
+  /* Once a second, what a GPS receiver would send: the real time, and a sample position. */
+  let sunny = true, sent = 0;
+  const say1 = t => { let c = 0; for (const k of t) c ^= k.charCodeAt(0); for (const k of "$" + t + "*" + c.toString(16).toUpperCase().padStart(2, "0") + "\r\n") x.gps(k.charCodeAt(0)); };
+  const sky = () => {
+    const now = new Date(), sec = Math.floor(now / 1000);
+    if (!x.gps_on() || sec === sent) return;
+    sent = sec;
+    const t = now.toISOString(), hms = t.slice(11, 19).replace(/:/g, "") + ".000", at = "3906.0000,N,09434.8000,W";
+    say1(sunny ? "GNGGA," + hms + "," + at + ",1,11,0.9,277.0,M,-28.0,M,," : "GNGGA,,,,,,0,00,25.5,,,,,,");
+    say1(sunny ? "GNRMC," + hms + ",A," + at + ",0.1,," + t.slice(8, 10) + t.slice(5, 7) + t.slice(2, 4) + ",,,A" : "GNRMC,,V,,,,,,,,,,N");
+  };
   const paint = () => {
     const s = Math.floor((Date.now() - t0) / 1000), w = x.where();
-    x.seconds(s); x.tick(performance.now());
+    x.seconds(s); x.tick(performance.now()); sky();
     if (w === 3 && s >= 180) x.timeout();
     if (calling && w !== 2) call(false);
     const img = new ImageData(new Uint8ClampedArray(x.memory.buffer, x.draw(), 160 * 128 * 4), 160, 128);
@@ -38,7 +49,7 @@ WebAssembly.instantiate(b64(KRAKEN.screen), {}).then(({ instance: { exports: x }
     if (!n) { say("me", "The codeplug editor's list is empty.", "bad"); return false; }
     talk(false); call(false); x.clear();
     for (let i = 0; i < 10; i++) { const [z, list] = src[i] || ["ZONE " + (i + 1), []]; text(z); x.add_zone(i); for (const [name, rx, tx, tone, flags] of list) { text(name); x.add_chan(i, rx, tx, tone, flags || 0); } }
-    x.start(mine ? -1 : 1, 0); x.press(3); paint();
+    x.start(mine ? -1 : 1, 0); x.hours(-Math.max(new Date(2027, 0, 1).getTimezoneOffset(), new Date(2027, 6, 1).getTimezoneOffset()) / 60); x.press(3); paint();
     say("me", mine ? "Showing your " + n + " channels." : "Showing sample channels.", mine ? "ok" : "");
     return true;
   };
@@ -53,6 +64,7 @@ WebAssembly.instantiate(b64(KRAKEN.screen), {}).then(({ instance: { exports: x }
   window.addEventListener("keydown", e => { if (!mineKey(e)) return; if (e.key === " ") { e.preventDefault(); talk(true); } else if (e.key in keys) { e.preventDefault(); press(keys[e.key]); } });
   window.addEventListener("keyup", e => { if (e.key === " ") talk(false); });
   $("rx").onclick = () => { call(!calling); paint(); };
+  $("sky").onclick = () => { sunny = !sunny; sent = 0; $("sky").textContent = sunny ? "Lose the GPS signal" : "Bring the GPS signal back"; paint(); };
   $("gone").onclick = () => {
     if (calling) call(false);
     for (let i = 0; i < 4 && x.where() !== 1; i++) x.press(3);

@@ -1,5 +1,6 @@
 /* Runs the same screens and key rules in a web page. */
 #include "gfx.h"
+#include "gps.h"
 #include "ui.h"
 #define EXPORT(n) __attribute__((export_name(#n))) n
 #define ZN 10
@@ -55,6 +56,9 @@ void EXPORT(miss)(int z, int c, double ago, int calls)   /* pretend calls that n
     u.now = now;
     u.touched = touched;
 }
+int EXPORT(gps)(int c) { return gps_byte(&u, (uint8_t)c); }
+int EXPORT(gps_on)(void) { return !u.gps_off; }
+void EXPORT(hours)(int h) { u.tz = (uint8_t)ui_zone_from(h); }
 int EXPORT(count)(int z) { return cnt[z]; }
 void EXPORT(clear)(void) { for (int i = 0; i < ZN; i++) cnt[i] = 0; }
 void EXPORT(timeout)(void) { if (u.screen == SC_TX) { u.refused = REF_TIME; u.screen = SC_LOCKED; } }

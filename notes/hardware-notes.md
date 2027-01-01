@@ -84,7 +84,7 @@ About 44% of the 1.11 code matches UV-32 stock 0.30 in instruction runs. The pro
 
 - Which of the two boards the owner's UV-17 Pro GPS (1.03) has
 - Which of key codes 2 to 5 is Menu, Up, Down and Back
-- Battery reading, GPS power
+- Battery reading
 - A tested way back to stock 1.03
 
 ## Channel memory
@@ -109,3 +109,17 @@ Factory values in the memory chip:
 Register 0x36 is the setting in the high byte, and 0xFF (0xD7 on low power) in the low byte.
 
 In a channel record, bit 0x40 of byte 15 means **narrow**. CHIRP names that field "wide", but lists the choices as wide, narrow. Byte 14: 0 high, 1 low, 2 mid.
+
+## GPS
+
+| Item | 1.11 board (M0) | 1.03 board (M4) |
+|---|---|---|
+| Power pin, low = on | PC1 | PC0 |
+| Serial port | USART2, PA2 out, PA3 in | the same |
+| Speed | 9,600 baud | 9,600 baud |
+
+The receiver speaks NMEA. Baofeng's firmware sends it `$PCAS03`, a CASIC command that picks which messages come and how often. Kraken asks for GGA and RMC once a second.
+
+## Settings in the memory chip
+
+Baofeng's firmware keeps the VFO settings at 0x8000 and the menu settings at 0x9000 as running logs, not at fixed places. The first bytes are a row of bits, lowest first, where a cleared bit is a used record. Records start 16 bytes in: 0x42 bytes each at 0x8000, 0x60 at 0x9000, ending in a CRC-16/XMODEM, low byte first. Byte 0x3B of a 0x9000 record is the GPS time zone: 0 to 24 for UTC -12 to +12. Blocks 0xC000 and 0xD000 appear nowhere in either firmware file; Kraken keeps its own settings at 0xC000 if that block is blank.

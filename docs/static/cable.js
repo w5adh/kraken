@@ -295,13 +295,14 @@ async function readAll(cable, who, progress) {
 
 /* Does the memory chip hold what the original firmware said it held? */
 function settingsMatch(settings, nor) {
-  return settings.every(r => same(r.data, nor.subarray(r.start, r.start + r.data.length)));
+  /* the original keeps its menu settings (0x8000, 0x9000) as running logs, so only the rest can be compared directly */
+  return settings.every(r => r.start === 0x9000 || same(r.data.subarray(0, r.start ? r.data.length : 0x8000), nor.subarray(r.start, r.start + (r.start ? r.data.length : 0x8000))));
 }
 
 async function askKraken(cable) {
   await cable.quiet(50);
   await cable.write(ascii("?"));
-  const r = show(await cable.read(160, 1500, 250)), at = r.indexOf("KRAKEN 0");
+  const r = show(await cable.read(240, 1500, 250)), at = r.indexOf("KRAKEN 0");
   return at < 0 ? null : r.slice(at).replace(/[.\s]+$/, "");
 }
 

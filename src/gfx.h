@@ -21,6 +21,8 @@ typedef struct font_s {
 
 extern uint16_t gfx_buf[LCD_W * STRIP_H];
 
+extern void (*gfx_idle)(void);                            /* called often while drawing, if set */
+
 void gfx_strip(int y0);                                   /* start the strip whose top row is y0 */
 void gfx_clear(uint16_t c);
 void gfx_rect(int x, int y, int w, int h, uint16_t c);
