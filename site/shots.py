@@ -21,14 +21,14 @@ JS = r"""async ([w, sample, theme, steps]) => {
     for (const s of steps) { if (s === 'sky') { x.tick(9e6); sky(); } else if (typeof s === 'number') x.seconds(s); else if (s === 'gone') { x.tick(9e6); x.miss(0, 0, 7e5, 3); x.miss(1, 1, 5e5, 1); x.miss(0, 1, 1.3e5, 2); sky(); } else if (s.startsWith('rx')) x.receive(1, +s.slice(2)); else x.press(key[s]); }
   }
   const c = document.createElement('canvas'); c.width = 480; c.height = 384;
-  const d = document.createElement('canvas'); d.width = 160; d.height = 128;
-  d.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(x.memory.buffer, x.draw(), 160 * 128 * 4), 160, 128), 0, 0);
+  const d = document.createElement('canvas'); d.width = 152; d.height = 128;
+  d.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(x.memory.buffer, x.draw(), 152 * 128 * 4), 152, 128), 0, 0);
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(d, 0, 0, 480, 384);
   return c.toDataURL().split(',')[1];
 }"""
 D = "down"
 SHOTS = {"startup": (0, ["start"]), "home": (0, []), "receiving": (0, ["rx8", 12]), "transmitting": (0, ["talk", 4]), "listen": (0, ["up", "up", "talk"]),
-         "menu": (0, ["menu"]), "channels": (0, ["menu", "menu"]), "zones": (0, ["menu", D, "menu"]), "missed": (0, ["gone", "back"]), "missed-home": (0, ["gone"]), "gps": (0, ["sky", "menu", D, D, D, D, D, "menu"]), "clock": (0, ["sky", "menu", D, D, D, D, D, D, "menu"]),
+         "menu": (0, ["menu"]), "channels": (0, ["menu", "menu"]), "zones": (0, ["menu", D, "menu"]), "missed": (0, ["gone", "back"]), "missed-home": (0, ["gone"]), "single": (0, [8, 8]), "gps": (0, ["sky", "menu", D, D, D, D, D, "menu"]), "clock": (0, ["sky", "menu", D, D, D, D, D, D, "menu"]),
          "scope": (0, ["ab", "menu", D, D, D, "menu"])}
 NAMES = ["abyss", "blood-tide", "kelp", "treasure", "deep-violet", "ice", "sandbar", "ink", "night-watch", "daylight"]
 SHOTS.update({"color-" + n: (i, [[], ["rx7", 9], ["menu"]][i % 3]) for i, n in enumerate(NAMES)})

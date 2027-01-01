@@ -153,7 +153,7 @@ uint32_t store_baofeng(uint32_t a)
 #define LINES 25
 
 typedef struct {
-    uint8_t mark, theme, active, zone[2], chan[2], gps_off, tz, h24, spare[6];          /* tz: one more than the row; 0 = never chosen */
+    uint8_t mark, theme, active, zone[2], chan[2], gps_off, tz, h24, single, spare[5];          /* tz: one more than the row; 0 = never chosen */
     uint32_t locked[32];
     uint32_t check[4];
 } line_t;
@@ -196,6 +196,7 @@ void store_recall(ui_t *u)
     if (kept.theme < THEMES) u->theme = u->saved_theme = kept.theme;
     u->gps_off = kept.gps_off == 1;
     u->h24 = kept.h24 == 1;
+    u->single = kept.single == 1;
     if (kept.tz && kept.tz <= ZONES_TIME) u->tz = (uint8_t)(kept.tz - 1);
     if (kept.active < 2) u->active = kept.active;
     for (int i = 0; i < 2; i++)
@@ -216,6 +217,7 @@ void store_keep(const ui_t *u)
     l.gps_off = u->gps_off;
     l.tz = (uint8_t)(u->tz + 1);
     l.h24 = u->h24;
+    l.single = u->single;
     for (int i = 0; i < 2; i++) { l.zone[i] = u->zone[i]; l.chan[i] = u->chan[i]; }
     for (int i = 0; i < 32; i++) l.locked[i] = locked[i];
     l.check[0] = sum(&l);

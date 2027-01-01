@@ -22,16 +22,17 @@ static void show(void)
     strip = (strip + 1) % (LCD_H / STRIP_H);
 }
 
-/* Raw codes to what they do. The number keys double as arrows, Menu and Back, because which of the
- * four top keys is which could not be settled from Baofeng's files. */
+/* Raw codes to what they do, settled by pressing each one in the original 1.03 firmware. */
 static int meaning(int raw)
 {
     switch (raw) {
-    case 3: case 11: return KEY_OK;                       /* Menu, 5 */
-    case 4: case 7: return KEY_UP;                        /* up, 2 */
-    case 2: case 15: return KEY_DOWN;                     /* down, 8 */
-    case 5: case 9: return KEY_BACK;                      /* blue key, star */
-    case 0: case 13: return KEY_AB;                       /* a side key, 0 */
+    case 2: case 11: return KEY_OK;                       /* green, 5 */
+    case 3: case 7: return KEY_UP;                        /* up, 2 */
+    case 4: case 15: return KEY_DOWN;                     /* down, 8 */
+    case 5: case 9: return KEY_BACK;                      /* blue, star */
+    case 13: return KEY_AB;                               /* 0 */
+    case 1: return KEY_SCAN;                              /* SK1, the flashlight key in the original */
+    case 0: return KEY_WATCH;                             /* SK2 */
     default: return -1;
     }
 }
@@ -108,7 +109,7 @@ const char *link_facts(void)
 {
     static char s[170];
     static const uint8_t regs[] = { 0x00, 0x30, 0x38, 0x39, 0x67, 0x0C };
-    char *p = add(s, "KRAKEN 0.6 board M");
+    char *p = add(s, "KRAKEN 0.7 board M");
     p = add_n(p, board == BOARD_M4 ? 4 : 0, 10);
     p = add(p, " mhz ");
     p = add_n(p, board_mhz(), 10);

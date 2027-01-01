@@ -83,7 +83,6 @@ About 44% of the 1.11 code matches UV-32 stock 0.30 in instruction runs. The pro
 ## Still unknown
 
 - Which of the two boards the owner's UV-17 Pro GPS (1.03) has
-- Which of key codes 2 to 5 is Menu, Up, Down and Back
 - Battery reading
 - A tested way back to stock 1.03
 
@@ -139,3 +138,9 @@ Source: a backup made on 31 December 2026 with Kraken's own backup tool, the fir
 | Memory chip ID | 20 40 15, 2 MB |
 
 The missing first page was rebuilt from the UV-18 Pro 1.03 file. 21 values differ, all found in the radio's own remaining code. The result started under the radio's own loader in a simulator and showed its home screen and menu.
+
+## Keys and screen edge, settled on the owner's radio
+
+Key codes, found by pressing each position in the rebuilt 1.03 firmware and confirmed by the owner's report: 0 SK2, 1 SK1 (flashlight on PF4), 2 green menu, 3 up, 4 down, 5 blue, 6-8 1-3, 10-12 4-6, 14-16 7-9, 13 zero, 9 star, 17 pound. Byte 0x34 of a 0x9000 record is what SK2 does: 7 FM, 28 scan, 29 search.
+
+The radio's frame hides the right edge of the 160-column screen. Baofeng's own screens stop at column 151, so Kraken draws in 152 columns.

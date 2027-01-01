@@ -35,14 +35,14 @@ I = {  # icons, 24 by 24
     "save": "M5 4h11l3 3v13H5zM8 4v5h7V4M8 20v-6h8v6", "cable": "M8 3v5M16 3v5M6 8h12v4a6 6 0 0 1-12 0zM12 18v3", "try": "M7 2h10v20H7zM10 5h4M9.5 9h5v5h-5zM10 18h4"}
 FEATURES = [
     ("name", "Easy-to-read channel names", "The channel name gets the most room on every screen, with the frequency in smaller type below. Callsign and town names are split so both can be read."),
-    ("dual", "Dual watch", "Two channels on the home screen, and the radio listens to both. It stays on a side after a call so you can answer."),
+    ("dual", "Dual watch", "Two channels on the home screen, and the radio listens to both. Press SK2 to watch just one."),
     ("call", "Full-screen calls", "Any call fills the screen with the channel, its tone, a timer and a signal meter."),
     ("talk", "Transmit", "High, mid and low power from your radio's own factory settings, with analog tones and digital codes. It stops after three minutes."),
     ("lock", "Listen-only lock", "Lock any channel or a whole zone so the talk key does nothing there. NOAA weather and aircraft channels are always locked."),
     ("missed", "Missed calls", "Lists the channels that were active while nobody pressed a key, how many calls, and when. Press Back on the home screen to see it."),
     ("gps", "GPS", "Your grid square, latitude, longitude, altitude and heading. You can switch it off to save the battery."),
     ("clock", "A clock that sets itself", "GPS sets the time. Pick your time zone once, and US daylight saving changes happen on their own."),
-    ("scan", "Scan", "Runs through the zone you're in, stops on a call, and skips channels you left out."),
+    ("scan", "Scan", "Press SK1 to run through the zone you're in. It stops on a call and skips channels you left out."),
     ("scope", "Band scope", "Shows signals 400 kHz either side of your channel and names the strongest one if it's in your zone."),
     ("zone", "Ten zones, 1,000 channels", "Uses the channels already in your radio. There's nothing to convert."),
     ("color", "Ten color schemes", "From dark Abyss to Daylight, with a red one for use at night."),
@@ -50,7 +50,7 @@ FEATURES = [
     ("cable", "Codeplug editor", "Read and write channels in your browser. It opens Baofeng CPS and CHIRP files."),
     ("try", "Emulator", "Try every screen here before you install, with your own channels if you like.")]
 SCREENS = [("startup", "Startup", "Shows the version as the radio starts"), ("home", "Home", "Both sides at once, with the active one lit"), ("receiving", "Receiving", "Who's calling, how long and how strong"), ("transmitting", "Transmitting", "Turns orange while you talk"),
-           ("listen", "Listen only", "What the talk key does on a locked channel"), ("menu", "Menu", "Nine items, four to a page"), ("channels", "Channels", "Pick a channel, or lock it"), ("zones", "Zones", "Shows how many channels each holds"), ("missed", "Missed calls", "Which channels, how many calls and when"), ("gps", "GPS", "Shown with a sample position"), ("clock", "Clock", "Time zones and 24-hour time"), ("scope", "Band scope", "Sample signals around 2M CALLING")]
+           ("listen", "Listen only", "What the talk key does on a locked channel"), ("single", "Single watch", "SK2 switches between one channel and two"), ("menu", "Menu", "Nine items, four to a page"), ("channels", "Channels", "Pick a channel, or lock it"), ("zones", "Zones", "Shows how many channels each holds"), ("missed", "Missed calls", "Which channels, how many calls and when"), ("gps", "GPS", "Shown with a sample position"), ("clock", "Clock", "Time zones and 24-hour time"), ("scope", "Band scope", "Sample signals around 2M CALLING")]
 COLORS = "Abyss,Blood Tide,Kelp,Treasure,Deep Violet,Ice,Sandbar,Ink,Night Watch,Daylight".split(",")
 fig = lambda f, n, t="": '<figure><img src="static/img/%s.png" width="480" height="384" loading="lazy" alt="%s">%s</figure>' % (f, html.escape(n + (" screen" if t else " color scheme")), "<figcaption>%s%s</figcaption>" % (n, "<span>%s</span>" % t if t else ""))
 kraken = read("pages/kraken.svg")

@@ -28,7 +28,7 @@ WebAssembly.instantiate(b64(KRAKEN.screen), {}).then(({ instance: { exports: x }
     x.seconds(s); x.tick(performance.now()); sky();
     if (w === 3 && s >= 180) x.timeout();
     if (calling && w !== 2) call(false);
-    const img = new ImageData(new Uint8ClampedArray(x.memory.buffer, x.draw(), 160 * 128 * 4), 160, 128);
+    const img = new ImageData(new Uint8ClampedArray(x.memory.buffer, x.draw(), 152 * 128 * 4), 152, 128);
     for (const c of screens) c.putImageData(img, 0, 0);
     if (w !== last) { last = w; $("lcd").setAttribute("aria-label", "Kraken, " + names[w] + " screen"); }
   };

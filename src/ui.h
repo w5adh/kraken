@@ -24,7 +24,7 @@ typedef struct {
 enum { SC_START, SC_HOME, SC_RX, SC_TX, SC_LOCKED, SC_MENU, SC_CHANNELS, SC_ZONES, SC_SCOPE, SC_GPS, SC_COLORS, SC_ABOUT, SC_MISSED, SC_CLOCK };
 #define ZONES_TIME 32                                     /* seven US ones, then UTC -12 to +12 */
 enum { REF_LOCK, REF_BAND, REF_TIME };                  /* locked, outside this radio's bands, talked too long */
-enum { KEY_UP, KEY_DOWN, KEY_OK, KEY_BACK, KEY_AB, KEY_PTT_ON, KEY_PTT_OFF };
+enum { KEY_UP, KEY_DOWN, KEY_OK, KEY_BACK, KEY_AB, KEY_PTT_ON, KEY_PTT_OFF, KEY_SCAN, KEY_WATCH };
 
 #define MISSED 12
 typedef struct { uint8_t zone, chan, count; uint32_t first, last; } missed_t;  /* times in ms since start */
@@ -35,6 +35,7 @@ typedef struct {
     uint8_t chan[2];
     uint8_t cursor, menu;
     uint8_t scanning;
+    uint8_t single;                                       /* listen to the active side only */
     uint8_t rx_side;                                      /* which side the call is on */
     uint8_t no_transmit, no_channels;                     /* the factory calibration is missing; nothing is stored */
     uint8_t refused;                                      /* why PTT did nothing: a REF_ value */

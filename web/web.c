@@ -8,7 +8,7 @@ static ui_t u;
 static chan_t ch[ZN][100];
 static char zn[ZN][NAME_LEN + 1];
 static uint8_t cnt[ZN];
-static uint32_t rgba[LCD_W * LCD_H];
+static uint32_t rgba[SEEN_W * LCD_H];                /* the part the radio's frame leaves in sight */
 static char in[16];
 
 int store_zones(void) { return ZN; }
@@ -88,7 +88,8 @@ uint32_t *EXPORT(draw)(void)
         ui_draw(&u);
         for (int i = 0; i < LCD_W * STRIP_H; i++) {
             uint32_t c = gfx_buf[i];
-            rgba[y * LCD_W + i] = 0xFF000000u | (c & 31) * 255 / 31 << 16 | (c >> 5 & 63) * 255 / 63 << 8 | (c >> 11) * 255 / 31;
+            if (i % LCD_W >= SEEN_W) continue;
+            rgba[(y + i / LCD_W) * SEEN_W + i % LCD_W] = 0xFF000000u | (c & 31) * 255 / 31 << 16 | (c >> 5 & 63) * 255 / 63 << 8 | (c >> 11) * 255 / 31;
         }
     }
     return rgba;

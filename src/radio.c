@@ -127,6 +127,7 @@ void radio_poll(ui_t *u, uint32_t now)
     if (u->screen == SC_SCOPE) { scope(u, now); return; }
 
     if (!r.tuned) { go(u, u->active, now); return; }
+    if (u->single && r.side != u->active) { quiet(u, now); go(u, u->active, now); return; }
     if (r.zone != u->zone[r.side] || r.chan != u->chan[r.side]) {     /* the user moved this side */
         quiet(u, now);
         go(u, r.side, now);
@@ -157,7 +158,7 @@ void radio_poll(ui_t *u, uint32_t now)
     if (u->scanning) {
         scan_on(u);
         go(u, u->active, now);
-    } else go(u, r.side ^ 1, now);
+    } else if (!u->single) go(u, r.side ^ 1, now);
 }
 
 int radio_live(void) { return r.live; }

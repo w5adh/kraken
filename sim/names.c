@@ -22,10 +22,10 @@ int main(void)
         if (ui_split(n, a, b)) {
             split++;
             const font_t *f, *p;
-            if (!ui_fit(a, b, 138, &f, &p)) { over++; printf("over: %s\n", n); }
+            if (!ui_fit(a, b, 132, &f, &p)) { over++; printf("over: %s\n", n); }
             sm += f != &font_name;
-        } else if (gfx_width(&font_name, n) <= 138) full++;
-        else if (gfx_width(&font_long, n) <= 138) smaller++;
+        } else if (gfx_width(&font_name, n) <= 132) full++;
+        else if (gfx_width(&font_long, n) <= 132) smaller++;
         else { tiny++; printf("small text: %s\n", n); }
     }
     printf("%d names: %d split call/town (%d with the call a size down), %d whole at full size, %d a size down, %d small, %d too wide; %d listen only by rule\n",

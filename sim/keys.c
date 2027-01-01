@@ -13,7 +13,7 @@ int main(void)
     ui_init(&u);
     srand(1);
     for (n = 0; n < 3000000; n++) {
-        int k = rand() % 7;
+        int k = rand() % 9;
         t += (uint32_t)rand() % 4000;
         ui_tick(&u, t);
         if (rand() % 3 == 0) {                            /* a call nobody was there for, or one somebody was */

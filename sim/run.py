@@ -62,7 +62,7 @@ ZONES = [("REPEATERS", [
                  ("70CM CALL", 44600000, 44600000)])]
 
 A, B, DCS, NOAA, AIR = (c[1] for c in ZONES[0][1])
-MENU, UP, DOWN, BACK = 3, 4, 2, 5
+MENU, UP, DOWN, BACK = 2, 3, 4, 5
 
 day = ["shot 2100 01_home",
        # a call on side A

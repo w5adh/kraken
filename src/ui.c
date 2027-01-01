@@ -83,6 +83,12 @@ int ui_fit(const char *call, const char *place, int w, const font_t **f, const f
 
 static const theme_t *T;
 
+#define LEFT 3                                            /* cards: 146 wide, 3 clear on each side */
+#define WIDE (SEEN_W - 2 * LEFT)
+#define MID (SEEN_W / 2)
+#define INK (LEFT + 7)                                    /* text in a card */
+#define INK_W (WIDE - 14)
+
 /* The channel name is always the biggest thing on the screen. When a CALLSIGN/PLACE name is long,
  * the place gets smaller first, and the callsign only if that is still not enough. */
 static void name_line(int x, int w, int y, uint16_t c, const char *name)
@@ -105,49 +111,49 @@ static void status_bar(const ui_t *u)
     char s[12];
     if (u->hour < 24) {
         clock2(s, (unsigned)twelve(u, u->hour), u->minute, 1);
-        gfx_text(&font_small, 7, 2, T->text, s);
-    } else gfx_text(&font_small, 7, 2, T->mut, "Kraken");
+        gfx_text(&font_small, LEFT + 3, 2, T->text, s);
+    } else gfx_text(&font_small, LEFT + 3, 2, T->mut, "Kraken");
     if (u->unseen) {
         put(num(s, u->unseen, 1), " missed");
-        gfx_textc(&font_small, 80, 2, T->hot2, s);
-    } else if (u->gps_fix) gfx_textc(&font_small, 80, 2, T->acc, "GPS");
-    if (u->scanning) gfx_textr(&font_small, 128, 2, T->hot2, "SCAN");
+        gfx_textc(&font_small, MID, 2, T->hot2, s);
+    } else if (u->gps_fix) gfx_textc(&font_small, MID, 2, T->acc, "GPS");
+    if (u->scanning) gfx_textr(&font_small, u->battery > 100 ? LEFT + WIDE - 3 : 120, 2, T->hot2, "SCAN");
     if (u->battery > 100) return;
-    gfx_frame(135, 4, 15, 9, 3, T->text, T->bg);
-    gfx_rect(150, 7, 2, 3, T->text);
+    gfx_frame(127, 4, 15, 9, 3, T->text, T->bg);
+    gfx_rect(142, 7, 2, 3, T->text);
     int w = (u->battery * 11 + 50) / 100;
-    if (w) gfx_rect(137, 6, w, 5, u->battery > 20 ? T->acc : T->hot);
+    if (w) gfx_rect(129, 6, w, 5, u->battery > 20 ? T->acc : T->hot);
 }
 
 static void meter(int y, int lit, uint16_t skin, uint16_t on)
 {
-    for (int x = 0; x < TENTACLE_W; x++) {
+    for (int x = 0; x < WIDE; x++) {
         if (!(x & 15) && gfx_idle) gfx_idle();
-        int a = tentacle_top[x], b = tentacle_bot[x];
+        int t = x * TENTACLE_W / WIDE, a = tentacle_top[t], b = tentacle_bot[t];
         for (int r = a >> 4; r <= b >> 4; r++) {
             int c0 = r * 16 > a ? r * 16 : a, c1 = r * 16 + 16 < b ? r * 16 + 16 : b;
-            gfx_px(4 + x, y + r, c1 - c0, skin);
+            gfx_px(LEFT + x, y + r, c1 - c0, skin);
         }
     }
     for (int i = 0; i < 10; i++)
-        gfx_disc(64 + suckers[i][0], y * 16 + suckers[i][1], suckers[i][2], i < lit ? on : T->bg);
+        gfx_disc(LEFT * 16 + suckers[i][0] * WIDE / TENTACLE_W, y * 16 + suckers[i][1], suckers[i][2], i < lit ? on : T->bg);
 }
 
 static void header(const char *title, const char *right)
 {
-    gfx_text(&font_town, 7, 0, T->text, title);
-    if (right) gfx_textr(&font_small, 153, 2, T->mut, right);
+    gfx_text(&font_town, LEFT + 3, 0, T->text, title);
+    if (right) gfx_textr(&font_small, LEFT + WIDE - 3, 2, T->mut, right);
 }
 
 /* ---- screens ---- */
 
 static void draw_start(void)
 {
-    gfx_mask(80 - KRAKEN_W / 2, 3, KRAKEN_W, KRAKEN_H, kraken_body, T->acc);
-    gfx_mask(80 - KRAKEN_W / 2, 3, KRAKEN_W, KRAKEN_H, kraken_dark, T->bg);
-    gfx_mask(80 - KRAKEN_W / 2, 3, KRAKEN_W, KRAKEN_H, kraken_eye, T->hot);
-    gfx_mask(80 - WORD_W / 2, 81, WORD_W, WORD_H, kraken_word, T->text);
-    gfx_textc(&font_small, 80, 112, T->acc, KRAKEN_VERSION);
+    gfx_mask(MID - KRAKEN_W / 2, 3, KRAKEN_W, KRAKEN_H, kraken_body, T->acc);
+    gfx_mask(MID - KRAKEN_W / 2, 3, KRAKEN_W, KRAKEN_H, kraken_dark, T->bg);
+    gfx_mask(MID - KRAKEN_W / 2, 3, KRAKEN_W, KRAKEN_H, kraken_eye, T->hot);
+    gfx_mask(MID - WORD_W / 2, 81, WORD_W, WORD_H, kraken_word, T->text);
+    gfx_textc(&font_small, MID, 112, T->acc, KRAKEN_VERSION);
 }
 
 static void home_panel(const ui_t *u, int i, int y)
@@ -157,30 +163,68 @@ static void home_panel(const ui_t *u, int i, int y)
     int on = u->active == i;
     uint16_t ink = on ? T->text : T->mut;
     store_get(u->zone[i], u->chan[i], &c);
-    gfx_frame(4, y, 152, 53, 8, on ? T->acc : T->line, on ? T->panel : T->low);
-    name_line(11, 138, y + 7, ink, c.name);
-    gfx_disc((11 + 6) * 16 + 8, (y + 42) * 16 + 8, 7 * 16, on ? T->acc : T->line);
-    gfx_textc(&font_small, 18, y + 37, on ? T->bg : T->text, i ? "B" : "A");
+    gfx_frame(LEFT, y, WIDE, 53, 8, on ? T->acc : T->line, on ? T->panel : T->low);
+    name_line(INK, INK_W, y + 7, ink, c.name);
+    gfx_disc((INK + 6) * 16 + 8, (y + 42) * 16 + 8, 7 * 16, on ? T->acc : T->line);
+    gfx_textc(&font_small, INK + 7, y + 37, on ? T->bg : T->text, i ? "B" : "A");
     freq(s, c.rx);
-    gfx_text(&font_small, 29, y + 37, ink, s);
+    gfx_text(&font_small, INK + 18, y + 37, ink, s);
     char *p = put(s, c.flags & CH_AM ? "AM  " : "FM  ");
     put(p, !ui_can_transmit(&c) ? "Listen" : c.flags & CH_LOW ? "Low" : c.flags & CH_MID ? "Mid" : "High");
-    gfx_textr(&font_small, 149, y + 37, ink, s);
+    gfx_textr(&font_small, INK + INK_W, y + 37, ink, s);
+}
+
+static void tone_text(char *s, const chan_t *c)           /* "DCS 023N", "Tone 88.5" or nothing */
+{
+    char *p = s;
+    *s = 0;
+    if (c->tone && c->tone < 600) {
+        int k = dcs_code(c->tone);
+        p = put(s, "DCS ");
+        for (int i = 6; i >= 0; i -= 3) *p++ = (char)('0' + (k >> i & 7));
+        put(p, c->tone > 105 ? "I" : "N");
+    } else if (c->tone) {
+        p = num(put(s, "Tone "), c->tone / 10, 1);
+        *p++ = '.';
+        num(p, c->tone % 10, 1);
+    }
+}
+
+static void home_single(const ui_t *u)                    /* one channel, the whole screen */
+{
+    chan_t c;
+    char s[24];
+    int i = u->active;
+    store_get(u->zone[i], u->chan[i], &c);
+    gfx_frame(LEFT, 17, WIDE, 107, 8, T->acc, T->panel);
+    gfx_disc((INK + 6) * 16 + 8, 30 * 16 + 8, 7 * 16, T->acc);
+    gfx_textc(&font_small, INK + 7, 25, T->bg, i ? "B" : "A");
+    gfx_textr(&font_small, INK + INK_W, 25, T->mut, "Single watch");
+    name_line(INK, INK_W, 46, T->text, c.name);
+    freq(s, c.rx);
+    gfx_text(&font_town, INK, 80, T->text, s);
+    tone_text(s, &c);
+    gfx_textr(&font_small, INK + INK_W, 82, T->mut, s);
+    gfx_text(&font_small, INK, 105, T->mut, store_zone_name(u->zone[i]));
+    char *p = put(s, c.flags & CH_AM ? "AM  " : "FM  ");
+    put(p, !ui_can_transmit(&c) ? "Listen" : c.flags & CH_LOW ? "Low" : c.flags & CH_MID ? "Mid" : "High");
+    gfx_textr(&font_small, INK + INK_W, 105, T->text, s);
 }
 
 static void draw_home(const ui_t *u)
 {
     status_bar(u);
     if (u->pc) {
-        gfx_textc(&font_town, 80, 48, T->text, "Connected to PC");
-        gfx_textc(&font_small, 80, 72, T->mut, "Don't unplug the cable");
+        gfx_textc(&font_town, MID, 48, T->text, "Connected to PC");
+        gfx_textc(&font_small, MID, 72, T->mut, "Don't unplug the cable");
         return;
     }
     if (u->no_channels) {
-        gfx_textc(&font_town, 80, 48, T->text, "No channels found");
-        gfx_textc(&font_small, 80, 72, T->mut, "Load them from your PC");
+        gfx_textc(&font_town, MID, 48, T->text, "No channels found");
+        gfx_textc(&font_small, MID, 72, T->mut, "Load them from your PC");
         return;
     }
+    if (u->single) { home_single(u); return; }
     home_panel(u, 0, 17);
     home_panel(u, 1, 73);
 }
@@ -194,41 +238,30 @@ static void draw_call(const ui_t *u)
     uint16_t fill = tx || locked ? T->hot : T->acc;
     store_get(u->zone[side], u->chan[side], &c);
     status_bar(u);
-    gfx_rrect(4, 17, 152, 71, 8, fill);
+    gfx_rrect(LEFT, 17, WIDE, 71, 8, fill);
     char *p = put(s, tx ? "Transmitting " : locked ? u->refused == REF_TIME ? "Stopped " : "Listen only " : "Receiving ");
     put(p, side ? "B" : "A");
-    gfx_text(&font_small, 11, 20, T->bg, s);
+    gfx_text(&font_small, INK, 20, T->bg, s);
     if (!locked) {
         clock2(s, u->seconds / 60, u->seconds % 60, 1);
-        gfx_textr(&font_small, 149, 20, T->bg, s);
+        gfx_textr(&font_small, INK + INK_W, 20, T->bg, s);
     }
-    name_line(11, 138, 37, T->bg, c.name);
+    name_line(INK, INK_W, 37, T->bg, c.name);
     freq(s, tx ? c.tx : c.rx);
-    gfx_text(&font_town, 11, 69, T->bg, s);
-    if (c.tone && c.tone < 600) {                         /* a digital code: DCS 023N */
-        int k = dcs_code(c.tone);
-        p = put(s, "DCS ");
-        for (int i = 6; i >= 0; i -= 3) *p++ = (char)('0' + (k >> i & 7));
-        put(p, c.tone > 105 ? "I" : "N");
-        gfx_textr(&font_small, 149, 71, T->bg, s);
-    } else if (c.tone) {
-        p = put(s, "Tone ");
-        p = num(p, c.tone / 10, 1);
-        *p++ = '.';
-        num(p, c.tone % 10, 1);
-        gfx_textr(&font_small, 149, 71, T->bg, s);
-    }
+    gfx_text(&font_town, INK, 69, T->bg, s);
+    tone_text(s, &c);
+    gfx_textr(&font_small, INK + INK_W, 71, T->bg, s);
     if (locked) {
-        gfx_textc(&font_town, 80, 92, T->text, "Not transmitting");
-        gfx_textc(&font_small, 80, 110, T->mut, u->refused == REF_TIME ? "Talked over 3 minutes" : u->no_transmit ? "Calibration not found" : c.flags & CH_LISTEN ? "Unlock it in Channels" : "Receive-only channel");
+        gfx_textc(&font_town, MID, 92, T->text, "Not transmitting");
+        gfx_textc(&font_small, MID, 110, T->mut, u->refused == REF_TIME ? "Talked over 3 minutes" : u->no_transmit ? "Calibration not found" : c.flags & CH_LISTEN ? "Unlock it in Channels" : "Receive-only channel");
         return;
     }
     meter(89, u->meter, tx ? T->hotarm : T->arm, tx ? T->hot : T->acc);
-    gfx_text(&font_small, 7, 111, T->text, tx ? "Power" : "Signal");
+    gfx_text(&font_small, LEFT + 3, 111, T->text, tx ? "Power" : "Signal");
     if (tx) put(s, c.flags & CH_LOW ? "Low" : c.flags & CH_MID ? "Mid" : "High");
     else if (u->meter > 9) put(s, "S9+");
     else { s[0] = 'S'; num(s + 1, u->meter, 1); }
-    gfx_textr(&font_small, 153, 111, tx ? T->hot2 : T->acc, s);
+    gfx_textr(&font_small, LEFT + WIDE - 3, 111, tx ? T->hot2 : T->acc, s);
 }
 
 static const char *const menu_items[] = { "Channels", "Zones", "Scan", "Band scope", "Missed calls", "GPS", "Clock", "Colors", "About" };
@@ -237,12 +270,12 @@ static const char *const menu_items[] = { "Channels", "Zones", "Scan", "Band sco
 static void list_row(int row, int sel, const char *l, const char *r)
 {
     int y = 17 + row * 28;
-    gfx_rrect(4, y, 152, 26, 7, sel ? T->hot : T->panel);
+    gfx_rrect(LEFT, y, WIDE, 26, 7, sel ? T->hot : T->panel);
     uint16_t ink = sel ? T->bg : T->text;
     int rw = r ? gfx_width(&font_small, r) + 6 : 0;
-    const font_t *f = gfx_width(&font_town, l) + rw <= 138 ? &font_town : &font_small;
-    gfx_text(f, 11, f == &font_town ? y + 6 : y + 8, ink, l);
-    if (r) gfx_textr(&font_small, 149, y + 8, ink, r);
+    const font_t *f = gfx_width(&font_town, l) + rw <= INK_W ? &font_town : &font_small;
+    gfx_text(f, INK, f == &font_town ? y + 6 : y + 8, ink, l);
+    if (r) gfx_textr(&font_small, INK + INK_W, y + 8, ink, r);
 }
 
 static int zone_locked(int z)
@@ -311,7 +344,7 @@ static void draw_list(const ui_t *u)
     else { n = THEMES; title = "Colors"; }
     if (!n) {                                             /* only the missed calls list can be empty */
         header(title, 0);
-        gfx_textc(&font_town, 80, 55, T->text, "None");
+        gfx_textc(&font_town, MID, 55, T->text, "None");
         return;
     }
     p = num(s, (uint32_t)cur + 1, 1);
@@ -385,8 +418,8 @@ static void draw_scope(const ui_t *u)
     uint32_t f = u->scope_mid + (uint32_t)(best * 2500) - 40000u;
     header("Band scope", 0);
     freq(s, f);
-    gfx_textr(&font_small, 153, 2, T->text, s);
-    gfx_rrect(4, 17, 152, 34, 8, T->panel);
+    gfx_textr(&font_small, LEFT + WIDE - 3, 2, T->text, s);
+    gfx_rrect(LEFT, 17, WIDE, 34, 8, T->panel);
     static uint32_t seen;                                 /* reading 100 names takes a while, so remember */
     static int found, was;
     int z = u->zone[u->active];
@@ -398,18 +431,18 @@ static void draw_scope(const ui_t *u)
         }
     }
     if (found >= 0) store_get(z, found, &c);
-    if (found >= 0) name_line(11, 138, 22, T->text, c.name);
-    else gfx_text(&font_town, 11, 25, T->mut, "No saved name");
+    if (found >= 0) name_line(INK, INK_W, 22, T->text, c.name);
+    else gfx_text(&font_town, INK, 25, T->mut, "No saved name");
     for (int i = 0; i < 32; i++) {
         int h = u->scope[i];
         if (h < 2) h = 2;
-        gfx_rrect(4 + i * 19 / 4, 108 - h, 4, h, 1, i == best ? T->hot : h > 14 ? T->acc : T->arm);
+        gfx_rrect(LEFT + i * 73 / 16, 108 - h, 4, h, 1, i == best ? T->hot : h > 14 ? T->acc : T->arm);
     }
-    gfx_rect(4, 108, 152, 1, T->arm);
+    gfx_rect(LEFT, 108, WIDE, 1, T->arm);
     freq(s, u->scope_mid - 40000u);
-    gfx_text(&font_small, 5, 111, T->mut, s);
+    gfx_text(&font_small, LEFT + 3, 111, T->mut, s);
     freq(s, u->scope_mid + 40000u);
-    gfx_textr(&font_small, 155, 111, T->mut, s);
+    gfx_textr(&font_small, LEFT + WIDE - 3, 111, T->mut, s);
 }
 
 static void degrees(char *p, int32_t v, char pos, char neg)
@@ -440,39 +473,39 @@ static void draw_gps(const ui_t *u)
     char s[20], *p = num(s, u->sats, 1);
     put(p, " sats");
     header("GPS", u->gps_off ? "Off" : s);
-    gfx_rrect(4, 17, 152, 47, 8, T->panel);
+    gfx_rrect(LEFT, 17, WIDE, 47, 8, T->panel);
     if (!u->gps_fix) {
         int dead = !u->gps_heard || u->now - u->gps_heard > 6000;
-        gfx_textc(&font_town, 80, 31, T->text, u->gps_off ? "GPS is off" : dead ? "Starting" : "Searching");
-        gfx_textc(&font_small, 80, 74, T->mut, u->gps_off ? "A/B switches it on" : dead && u->now > 20000 ? "No answer from the GPS" : "Needs a clear view of the sky");
-        if (!u->gps_off) gfx_textc(&font_small, 80, 92, T->mut, "A/B switches it off");
+        gfx_textc(&font_town, MID, 31, T->text, u->gps_off ? "GPS is off" : dead ? "Starting" : "Searching");
+        gfx_textc(&font_small, MID, 74, T->mut, u->gps_off ? "Press 0 to switch it on" : dead && u->now > 20000 ? "No answer from the GPS" : "Needs a clear view of the sky");
+        if (!u->gps_off) gfx_textc(&font_small, MID, 92, T->mut, "Press 0 to switch it off");
         return;
     }
-    gfx_text(&font_small, 11, 20, T->mut, "Grid square");
+    gfx_text(&font_small, INK, 20, T->mut, "Grid square");
     grid(s, u->lat, u->lon);
-    gfx_text(&font_name, 11, 34, T->text, s);
+    gfx_text(&font_name, INK, 34, T->text, s);
     static const char *const pt[] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
-    if (u->heading >= 0) gfx_disc(133 * 16, 40 * 16 + 8, 17 * 16, T->acc);
-    if (u->heading >= 0) gfx_disc(133 * 16, 40 * 16 + 8, 15 * 16, T->bg);
-    if (u->heading >= 0) gfx_textc(&font_town, 133, 34, T->hot2, pt[(u->heading * 2 + 45) / 90 % 8]);
+    if (u->heading >= 0) gfx_disc(125 * 16, 40 * 16 + 8, 17 * 16, T->acc);
+    if (u->heading >= 0) gfx_disc(125 * 16, 40 * 16 + 8, 15 * 16, T->bg);
+    if (u->heading >= 0) gfx_textc(&font_town, 125, 34, T->hot2, pt[(u->heading * 2 + 45) / 90 % 8]);
     static const char *const lab[] = { "Latitude", "Longitude", "Altitude" };
     for (int i = 0; i < 3; i++) {
-        gfx_text(&font_town, 7, 66 + i * 20, T->mut, lab[i]);
+        gfx_text(&font_town, LEFT + 3, 66 + i * 20, T->mut, lab[i]);
         if (i == 0) degrees(s, u->lat, 'N', 'S');
         else if (i == 1) degrees(s, u->lon, 'E', 'W');
         else { p = s; if (u->alt_ft < 0) *p++ = '-'; p = num(p, (uint32_t)(u->alt_ft < 0 ? -u->alt_ft : u->alt_ft), 1); put(p, " ft"); }
-        gfx_textr(&font_town, 153, 66 + i * 20, T->text, s);
+        gfx_textr(&font_town, LEFT + WIDE - 3, 66 + i * 20, T->text, s);
     }
 }
 
 static void draw_about(void)
 {
     header("About", 0);
-    gfx_rrect(4, 17, 152, 107, 8, T->panel);
-    gfx_mask(80 - WORD_W / 2, 27, WORD_W, WORD_H, kraken_word, T->acc);
-    gfx_textc(&font_town, 80, 62, T->text, KRAKEN_VERSION);
-    gfx_textc(&font_small, 80, 84, T->mut, "By W5ADH");
-    gfx_textc(&font_small, 80, 100, T->mut, "Experimental");
+    gfx_rrect(LEFT, 17, WIDE, 107, 8, T->panel);
+    gfx_mask(MID - WORD_W / 2, 27, WORD_W, WORD_H, kraken_word, T->acc);
+    gfx_textc(&font_town, MID, 62, T->text, KRAKEN_VERSION);
+    gfx_textc(&font_small, MID, 84, T->mut, "By W5ADH");
+    gfx_textc(&font_small, MID, 100, T->mut, "Experimental");
 }
 
 void ui_draw(const ui_t *u)
@@ -569,6 +602,13 @@ void ui_key(ui_t *u, int key)
     }
     if (key == KEY_PTT_OFF) {
         if (u->screen == SC_TX || u->screen == SC_LOCKED) u->screen = SC_HOME;
+        return;
+    }
+    if ((key == KEY_SCAN || key == KEY_WATCH) && u->screen != SC_TX && u->screen != SC_LOCKED && u->screen != SC_START) {
+        if (key == KEY_SCAN) u->scanning ^= 1;            /* the side keys work from any screen */
+        else u->single ^= 1;
+        u->theme = u->saved_theme;
+        if (u->screen != SC_RX) u->screen = SC_HOME;
         return;
     }
     switch (u->screen) {

@@ -9,9 +9,9 @@ const KRAKEN = {
    "short": "UV-17 Pro GPS",
    "protocol": "kdh",
    "answers": "^UV-?17 ?PRO",
-   "version": "0.6",
+   "version": "0.7",
    "date": "2026-12-31",
-   "status": "Never tested on a real radio",
+   "status": "In its first tests on a real radio",
    "power": "Turn the volume knob until it clicks off, then on again.",
    "known": [
     {
@@ -26,9 +26,9 @@ const KRAKEN = {
     }
    ],
    "when": "December 31, 2026",
-   "sha": "5e44de1ea6b4a43248af6ca40ffafe3a1dff60f9c703aa7af938f20660a93fa0",
-   "size": 73960,
-   "bin": "firmware/kraken-uv17progps-0.6.bin"
+   "sha": "dd4ace24426dec5bee4935c8c12ead5ea7e08e8c1e12e0abd750a21f354dcd00",
+   "size": 74500,
+   "bin": "firmware/kraken-uv17progps-0.7.bin"
   }
  ]
 };

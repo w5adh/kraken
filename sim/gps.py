@@ -5,7 +5,7 @@ import sys
 
 sys.argv = ["run.py"]
 r = runpy.run_path("sim/run.py", run_name="helpers")
-MENU, UP, DOWN, BACK, AB = 3, 4, 2, 5, 0
+MENU, UP, DOWN, BACK, AB = 2, 3, 4, 5, 13
 T = 24 * 60                                               # 0:24 UTC on January 1, 2027 is 6:24 PM the day before, Central
 keys, t = [], 9000
 for k in [MENU] + [DOWN] * 5 + [MENU]:

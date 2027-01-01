@@ -5,6 +5,7 @@
 
 #define LCD_W 160
 #define LCD_H 128
+#define SEEN_W 152               /* the frame of the radio hides the columns from here on; Baofeng's screens stop here too */
 #define STRIP_H 16
 
 typedef struct {

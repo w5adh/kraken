@@ -4,7 +4,7 @@ New firmware for the Baofeng UV-17 Pro GPS, with a browser installer, a codeplug
 
 **Site:** <https://w5adh.github.io/kraken/>
 
-**Kraken itself has never been on a radio.** Everything below was checked in a simulator only. The backup tool has run on one real UV-17 Pro GPS (firmware 1.03), and that radio's wiring is what the Cortex-M4 pins come from.
+**Kraken is in its first tests on one real UV-17 Pro GPS** (original firmware 1.03, Cortex-M4). There it starts, draws its screens and answers its keys. Everything else below was checked in a simulator only.
 
 Works in the simulator: receive, dual watch, missed calls, scan, band scope, transmit, GPS, a clock, zones, saved settings, listen-only locks, programming over the cable. Not built: battery reading, FM broadcast, typing in a frequency.
 
@@ -30,6 +30,7 @@ Works in the simulator: receive, dual watch, missed calls, scan, band scope, tra
 | `sim/readback.c`, `sim/names.c` | Check a channel list is read correctly and its names fit |
 | `web/` | The same code in a web page |
 | `sim/gps.py`, `sim/gps_unit.c` | A pretend GPS receiver, damaged messages, and the clock checked hour by hour to 2059 |
+| `sim/side.py` | The side keys, single watch, and that nothing is drawn under the radio's frame |
 | `sim/missed.py` | Leaves the simulated radio alone through some calls and checks the missed calls list |
 | `site/` | Builds the website into `docs/`; see `site/README.md` |
 | `notes/hardware-notes.md` | What was learned from Baofeng's files about the two boards |
