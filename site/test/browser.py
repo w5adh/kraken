@@ -60,7 +60,7 @@ const F=window.fetch;window.fetch=async(u,o)=>{if(String(u).includes('kraken-cou
 """
 DIST = HERE + "/../../docs/"
 SITE = "https://w5adh.github.io/kraken/"
-KINDS = {"html": "text/html; charset=utf-8", "js": "text/javascript", "css": "text/css", "png": "image/png", "svg": "image/svg+xml", "ttf": "font/ttf", "bin": "application/octet-stream"}
+KINDS = {"html": "text/html; charset=utf-8", "json": "application/manifest+json", "js": "text/javascript", "css": "text/css", "png": "image/png", "svg": "image/svg+xml", "ttf": "font/ttf", "bin": "application/octet-stream"}
 
 
 def serve(r):
@@ -120,6 +120,9 @@ with sync_playwright() as pw:
     assert "v0.13.0" in p.inner_text(".rel") and "2027" in p.inner_text(".rel")
     p.evaluate("document.querySelectorAll('img').forEach(i=>i.loading='eager')"); p.wait_for_load_state("networkidle")
     assert p.evaluate("[...document.images].every(i=>i.naturalWidth>0)"), "a picture is missing"
+    m = p.context.new_cdp_session(p); m.send("Page.enable"); got = m.send("Page.getAppManifest"); assert got.get("data") and not got["errors"], got
+    wrong = [e["errorId"] for e in m.send("Page.getInstallabilityErrors")["installabilityErrors"] if e["errorId"] not in ("in-incognito", "not-from-secure-origin")]      # those two are this test's own doing
+    assert not wrong, wrong                               # a phone can add it as an app
     links = p.evaluate("[...new Set([...document.querySelectorAll('a[href]')].map(a=>a.href.split('#')[0]).filter(h=>h.startsWith(location.origin)))]")
     for l in links: assert os.path.isfile(DIST + (l[len(SITE):] or "index.html")), l
     p.screenshot(path="/tmp/home1.png", full_page=True)

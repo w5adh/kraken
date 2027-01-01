@@ -1,0 +1,47 @@
+{
+ "name": "Kraken",
+ "short_name": "Kraken",
+ "description": "Kraken firmware for Baofeng radios: flasher, places, codeplug editor and emulator.",
+ "id": "../",
+ "start_url": "../index.html",
+ "scope": "../",
+ "display": "standalone",
+ "background_color": "#04111c",
+ "theme_color": "#04111c",
+ "icons": [
+  {
+   "src": "img/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "img/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "img/icon-mask.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "shortcuts": [
+  {
+   "name": "Flasher",
+   "url": "../flash/index.html"
+  },
+  {
+   "name": "Places",
+   "url": "../places/index.html"
+  },
+  {
+   "name": "Codeplug editor",
+   "url": "../codeplug/index.html"
+  },
+  {
+   "name": "Emulator",
+   "url": "../emulator/index.html"
+  }
+ ]
+}

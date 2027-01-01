@@ -105,6 +105,7 @@ for path, _, title, about, scripts, body in PAGES:
 <meta name="description" content="%s">
 <meta property="og:title" content="%s"><meta property="og:description" content="%s">
 <link rel="icon" href="%sstatic/img/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="%sstatic/manifest.json"><link rel="apple-touch-icon" href="%sstatic/img/icon-apple.png"><meta name="theme-color" content="#04111c">
 <link rel="stylesheet" href="%sstatic/site.css?v=%s">
 </head>
 <body>
@@ -116,7 +117,7 @@ for path, _, title, about, scripts, body in PAGES:
 %s
 </body>
 </html>
-""" % (title, about, title, about, up, up, stamp, up, kraken.replace("<svg ", '<svg aria-hidden="true" '), nav, up, top["version"], datetime.date.fromisoformat(top["date"]).strftime("%b %-d, %Y"),
+""" % (title, about, title, about, up, up, up, up, stamp, up, kraken.replace("<svg ", '<svg aria-hidden="true" '), nav, up, top["version"], datetime.date.fromisoformat(top["date"]).strftime("%b %-d, %Y"),
        "" if path else ' class="home"', body, "\n".join('<script src="%sstatic/%s.js?v=%s"></script>' % (up, s, stamp) for s in ["radios", "common"] + scripts))
     os.makedirs("../docs/" + path, exist_ok=True)
     open("../docs/%sindex.html" % (path + "/" if path else ""), "w", encoding="utf-8").write(page)

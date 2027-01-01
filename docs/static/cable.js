@@ -181,11 +181,23 @@ function unlock(d) {                      /* its cable scramble, "CO 7"; the sam
   return d.map((b, i) => { const x = k[i % 4]; return x === 32 || b === 0 || b === 255 || b === x || b === (x ^ 255) ? b : b ^ x; });
 }
 
-async function identify(cable, greeting = "PROGRAMCOLORPROU") {
-  await cable.quiet(100);
-  await cable.write(ascii(greeting));
-  const ack = await cable.read(1, 1500);
-  if (ack[0] !== 6) return null;
+/* Kraken up to 0.13.0 on the UV-17 Pro GPS misses bytes while it draws its screen. So it gets the greeting a letter at a time, and then a moment to draw. */
+async function greet(cable, wait = 50) {
+  await cable.quiet(wait);
+  for (const b of ascii("PROGRAMCOLORPROU")) { await cable.write(Uint8Array.of(b)); await sleep(30); }
+  if ((await cable.read(1, 1500))[0] !== 6) return false;
+  await sleep(400);
+  return true;
+}
+
+/* Without a greeting of its own, the radio is taken to run Kraken. */
+async function identify(cable, greeting) {
+  if (!greeting) { let ok = false; for (let t = 0; t < 3 && !ok; t++) ok = await greet(cable, 100); if (!ok) return null; }
+  else {
+    await cable.quiet(100);
+    await cable.write(ascii(greeting));
+    if ((await cable.read(1, 1500))[0] !== 6) return null;
+  }
   await cable.write(ascii("F"));
   const info = await cable.read(16, 1500, 300);
   await cable.write(ascii("M"));
@@ -311,9 +323,7 @@ async function askKraken(cable) {
 /* Blocks at these addresses, or null. Then it waits for the radio to leave the session, which takes it two and a half silent seconds. */
 async function readAtlas(cable, list) {
   const out = [];
-  await cable.quiet(50);
-  await cable.write(ascii("PROGRAMCOLORPROU"));
-  if ((await cable.read(1, 1500))[0] !== 6) return null;
+  if (!await greet(cable)) return null;
   for (const at of list) {
     const q = Uint8Array.of(0x59, at >> 16, at >> 8 & 255, at & 255);
     await cable.write(q);
@@ -332,11 +342,7 @@ async function sendAtlas(cable, at, data, progress, from = 64) {
   jobs.push([0, pad.subarray(0, 64)]);
   let on = false, lost = 0;
   for (let i = 0; i < jobs.length;) {
-    if (!on) {
-      await cable.quiet(50);
-      await cable.write(ascii("PROGRAMCOLORPROU"));
-      on = (await cable.read(1, 1500))[0] === 6;
-    }
+    if (!on) on = await greet(cable);
     const a = at + jobs[i][0];
     if (on) {
       await cable.write(join([0x58, a >> 16, a >> 8 & 255, a & 255], jobs[i][1]));
@@ -360,9 +366,7 @@ function zoneRow(now = new Date()) {
 }
 async function setClock(cable) {
   for (let t = 0; t < 3; t++) {
-    await cable.quiet(50);
-    await cable.write(ascii("PROGRAMCOLORPROU"));
-    if ((await cable.read(1, 1500))[0] === 6) {
+    if (await greet(cable)) {
       const s = Math.floor(Date.now() / 1000) - 946684800, d = Math.floor(s / 86400), r = s % 86400;
       await cable.write(Uint8Array.of(0x54, d, d >> 8, r, r >> 8, r >> 16, zoneRow()));
       const ok = (await cable.read(1, 1500))[0] === 6;
