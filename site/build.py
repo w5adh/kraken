@@ -118,6 +118,7 @@ for path, _, title, about, scripts, body in PAGES:
 <title>%s</title>
 <meta name="description" content="%s">
 <meta property="og:title" content="%s"><meta property="og:description" content="%s">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Kraken"><meta property="og:image" content="https://w5adh.github.io/kraken/static/img/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The Kraken octopus and name"><meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="%sstatic/img/icon.svg" type="image/svg+xml">
 <link rel="manifest" href="%sstatic/manifest.json"><link rel="apple-touch-icon" href="%sstatic/img/icon-apple.png"><meta name="theme-color" content="#04111c">
 <link rel="stylesheet" href="%sstatic/site.css?v=%s">
