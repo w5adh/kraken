@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kraken on your phone</title>
+<meta name="description" content="A UV-5R Mini's screen, messages and channels on your phone, over Bluetooth.">
+<meta property="og:title" content="Kraken on your phone"><meta property="og:description" content="A UV-5R Mini's screen, messages and channels on your phone, over Bluetooth.">
+<meta property="og:type" content="website"><meta property="og:site_name" content="Kraken"><meta property="og:image" content="https://w5adh.github.io/kraken/static/img/share.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="The Kraken octopus and name"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="../static/img/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="../static/manifest.json"><link rel="apple-touch-icon" href="../static/img/icon-apple.png"><meta name="theme-color" content="#04111c">
+<link rel="stylesheet" href="../static/site.css?v=8d28af4c">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="head"><header><a class="brand" href="../index.html"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="60 0 520 316"><g><path d="M276 214 C250 290 170 290 150 230 C136 184 190 170 196 206" fill="none" stroke="#4FE0C6" stroke-width="26" stroke-linecap="round"/><path d="M262 190 C200 210 110 220 84 150 C64 90 124 70 134 112" fill="none" stroke="#4FE0C6" stroke-width="26" stroke-linecap="round"/><path d="M298 226 C290 290 240 312 190 300" fill="none" stroke="#4FE0C6" stroke-width="24" stroke-linecap="round"/><circle cx="258" cy="250" r="6" fill="#0D3A47"/><circle cx="226" cy="270" r="6" fill="#0D3A47"/><circle cx="188" cy="268" r="6" fill="#0D3A47"/><circle cx="158" cy="244" r="6" fill="#0D3A47"/><circle cx="218" cy="206" r="6" fill="#0D3A47"/><circle cx="176" cy="208" r="6" fill="#0D3A47"/><circle cx="134" cy="194" r="6" fill="#0D3A47"/><circle cx="100" cy="168" r="6" fill="#0D3A47"/><circle cx="84" cy="130" r="6" fill="#0D3A47"/></g><g transform="translate(640 0) scale(-1 1)"><path d="M276 214 C250 290 170 290 150 230 C136 184 190 170 196 206" fill="none" stroke="#4FE0C6" stroke-width="26" stroke-linecap="round"/><path d="M262 190 C200 210 110 220 84 150 C64 90 124 70 134 112" fill="none" stroke="#4FE0C6" stroke-width="26" stroke-linecap="round"/><path d="M298 226 C290 290 240 312 190 300" fill="none" stroke="#4FE0C6" stroke-width="24" stroke-linecap="round"/><circle cx="258" cy="250" r="6" fill="#0D3A47"/><circle cx="226" cy="270" r="6" fill="#0D3A47"/><circle cx="188" cy="268" r="6" fill="#0D3A47"/><circle cx="158" cy="244" r="6" fill="#0D3A47"/><circle cx="218" cy="206" r="6" fill="#0D3A47"/><circle cx="176" cy="208" r="6" fill="#0D3A47"/><circle cx="134" cy="194" r="6" fill="#0D3A47"/><circle cx="100" cy="168" r="6" fill="#0D3A47"/><circle cx="84" cy="130" r="6" fill="#0D3A47"/></g><path d="M320 8 C392 8 412 78 396 130 C386 164 396 190 388 214 C372 250 268 250 252 214 C244 190 254 164 244 130 C228 78 248 8 320 8Z" fill="#4FE0C6"/><ellipse cx="286" cy="172" rx="21" ry="25" fill="#04121C"/><ellipse cx="354" cy="172" rx="21" ry="25" fill="#04121C"/><ellipse cx="288" cy="172" rx="7" ry="18" fill="#FF7A45"/><ellipse cx="352" cy="172" rx="7" ry="18" fill="#FF7A45"/></svg>Kraken</a><button id="navb" aria-expanded="false" aria-controls="nav">Menu</button><nav id="nav" aria-label="Main"><a href="../index.html">Home</a><a href="../flash/index.html">Flasher</a><a href="../codeplug/index.html">Codeplug editor</a><a href="../places/index.html">Places</a><a href="../emulator/index.html">Emulator</a></nav><a class="rel" href="../index.html#release">Latest release<b id="rel">v0.14.1, Jan 1, 2027</b></a></header></div>
+<main id="main">
+<section class="top" id="pintro"><h1>Phone</h1><p class="lead">Your radio's screen, messages and channels on your phone, over Bluetooth.</p>
+<p class="note"><b>This is a test.</b> It's for Kraken's test build on the UV-5R Mini, version 0.16 or newer. No other radio has it yet.</p></section>
+<p class="warn" id="nope" hidden>This browser can't use Bluetooth. On Android, use Chrome. On an iPhone or iPad, Safari can't do it, but the free Bluefy browser can. On a computer, use Chrome or Edge.</p>
+
+<section id="pconnect"><ol><li>On the radio: <b>Menu</b>, then <b>0</b> twice, then <b>8</b> for Phone. Press <b>Menu</b> to switch Bluetooth on.</li><li>Here: press Connect and choose <b>Kraken</b>.</li><li>The first time, the phone asks for a code. Type the six digits on the radio's screen.</li></ol>
+<div class="row"><button id="bCon">Connect</button></div><p class="say" id="mc" role="status"></p>
+<details><summary>If it doesn't connect</summary><ul><li>The radio takes a new phone for two minutes after Bluetooth is switched on. Press <b>0</b> on its Phone screen for two more.</li><li>On a computer, pair the radio in the computer's own Bluetooth settings first, then connect here.</li><li>If you paired it before and it still fails, make the phone forget Kraken in its Bluetooth settings, and pair again.</li><li>Bluetooth is off while the radio plays broadcast FM.</li></ul></details></section>
+
+<section id="papp" hidden>
+<div class="pbar"><div><b id="pcall">Kraken</b><span id="pbat"></span></div><button class="quiet" id="bOff">Disconnect</button></div>
+<div class="psides" id="psides"></div>
+<div class="ptabs" role="tablist" aria-label="What to show"><button role="tab" id="t0" aria-controls="v0" aria-selected="true">Radio</button><button role="tab" id="t1" aria-controls="v1" aria-selected="false">Messages</button><button role="tab" id="t2" aria-controls="v2" aria-selected="false">Channels</button><button role="tab" id="t3" aria-controls="v3" aria-selected="false">Nearby</button><button role="tab" id="t4" aria-controls="v4" aria-selected="false">Setup</button></div>
+<p class="say" id="mp" role="status"></p>
+
+<div role="tabpanel" id="v0" aria-labelledby="t0"><div class="plive"><canvas id="pscr" width="128" height="128" aria-label="The radio's screen"></canvas>
+<div class="pkeys" id="pkeys"></div></div><p class="psmall">The picture takes two or three seconds the first time. The talk keys work only on the radio itself.</p></div>
+
+<div role="tabpanel" id="v1" aria-labelledby="t1" hidden><div id="plog" aria-live="polite"></div>
+<form id="pwrite"><label class="f">To<select id="pto"><option value="0">Everyone in your group</option></select></label><label class="f grow">Message<input id="ptext" maxlength="40" autocomplete="off" enterkeyhint="send"></label><button>Send</button></form>
+<p class="psmall"><span id="pleft">40</span> letters left. It goes out on the channel the radio is on.</p></div>
+
+<div role="tabpanel" id="v2" aria-labelledby="t2" hidden><label class="f">Find a channel<input id="pfind" type="search" autocomplete="off"></label><div id="plist"></div></div>
+
+<div role="tabpanel" id="v3" aria-labelledby="t3" hidden><div id="pnear"></div></div>
+
+<div role="tabpanel" id="v4" aria-labelledby="t4" hidden>
+<form id="pme" class="prow"><label class="f grow">Your callsign<input id="pcs" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><button>Save</button></form>
+<p class="psmall">Up to six letters and numbers. Messages, APRS and your group need it.</p>
+<label class="tick"><input type="checkbox" id="pgps"><span><b>Use this phone's location on the radio.</b> Repeaters near you, satellites and storm alerts then follow you while this page is open. It goes only to your radio.</span></label><p class="say" id="mg" role="status"></p>
+<p>The radio's clock was set when you connected.</p></div>
+</section>
+<details><summary>Technical log</summary><pre id="log"></pre></details>
+</main>
+<div class="foot"><footer><p>Backups and channels never leave your computer. After an install, the flasher adds one to a counter with the radio model and Kraken version, and nothing else.</p><p>By W5ADH. Transmit only where your license allows. Not made or approved by Baofeng. Lettering: Barlow Semi Condensed, SIL Open Font License. County outlines: US Census Bureau.</p></footer></div>
+<script src="../static/radios.js?v=8d28af4c"></script>
+<script src="../static/common.js?v=8d28af4c"></script>
+<script src="../static/cable.js?v=8d28af4c"></script>
+<script src="../static/phone.js?v=8d28af4c"></script>
+</body>
+</html>

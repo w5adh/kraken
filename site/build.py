@@ -109,12 +109,13 @@ PAGES = [("", "Home", "Kraken firmware", "New firmware for the Baofeng UV-17 Pro
          ("flash", "Flasher", "Kraken flasher", "Install or update Kraken on a Baofeng radio from Chrome or Edge.", ["cable", "codeplug", "firmware", "session", "flash"], read("pages/flash.html")),
          ("codeplug", "Codeplug editor", "Kraken codeplug editor", "Read, edit and write a Baofeng radio's channels in your browser.", ["cable", "codeplug", "session", "editor"], read("pages/codeplug.html")),
          ("places", "Places", "Kraken places", "Put satellites, repeaters and a county map in your radio.", ["cable", "codeplug", "atlas", "orbit", "session", "places"], read("pages/places.html")),
-         ("emulator", "Emulator", "Kraken emulator", "Try Kraken's screens and keys in your browser.", ["cable", "codeplug", "atlas", "orbit", "screen", "emulator"], read("pages/emulator.html"))]
+         ("emulator", "Emulator", "Kraken emulator", "Try Kraken's screens and keys in your browser.", ["cable", "codeplug", "atlas", "orbit", "screen", "emulator"], read("pages/emulator.html")),
+         ("phone", "", "Kraken on your phone", "A UV-5R Mini's screen, messages and channels on your phone, over Bluetooth.", ["cable", "phone"], read("pages/phone.html"))]      # no name: not in the menu while it is a test
 stamp = hashlib.sha256("".join(m["sha"] for m in models).encode() + "".join(read(p) for p in sorted(glob.glob("static/*.*") + ["cable.js", "codeplug.js", "atlas.js", "orbit.js"])).encode()).hexdigest()[:8]
 os.makedirs("../docs", exist_ok=True)
 for path, _, title, about, scripts, body in PAGES:
     up = "../" if path else ""
-    nav = "".join('<a href="%s%sindex.html"%s>%s</a>' % (up, p + "/" if p else "", ' aria-current="page"' if p == path else "", n) for p, n, *_ in PAGES)
+    nav = "".join('<a href="%s%sindex.html"%s>%s</a>' % (up, p + "/" if p else "", ' aria-current="page"' if p == path else "", n) for p, n, *_ in PAGES if n)
     page = """<!DOCTYPE html>
 <html lang="en">
 <head>

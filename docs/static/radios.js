@@ -91,7 +91,7 @@ const KRAKEN = {
    ],
    "like": "k5plus",
    "answers": "MKRK",
-   "version": "0.15.1",
+   "version": "0.16.0",
    "date": "2027-01-02",
    "limit": 311296,
    "greeting": "PROGRAMCOLORPROU",

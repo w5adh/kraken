@@ -1,0 +1,32 @@
+<section class="top" id="pintro"><h1>Phone</h1><p class="lead">Your radio's screen, messages and channels on your phone, over Bluetooth.</p>
+<p class="note"><b>This is a test.</b> It's for Kraken's test build on the UV-5R Mini, version 0.16 or newer. No other radio has it yet.</p></section>
+<p class="warn" id="nope" hidden>This browser can't use Bluetooth. On Android, use Chrome. On an iPhone or iPad, Safari can't do it, but the free Bluefy browser can. On a computer, use Chrome or Edge.</p>
+
+<section id="pconnect"><ol><li>On the radio: <b>Menu</b>, then <b>0</b> twice, then <b>8</b> for Phone. Press <b>Menu</b> to switch Bluetooth on.</li><li>Here: press Connect and choose <b>Kraken</b>.</li><li>The first time, the phone asks for a code. Type the six digits on the radio's screen.</li></ol>
+<div class="row"><button id="bCon">Connect</button></div><p class="say" id="mc" role="status"></p>
+<details><summary>If it doesn't connect</summary><ul><li>The radio takes a new phone for two minutes after Bluetooth is switched on. Press <b>0</b> on its Phone screen for two more.</li><li>On a computer, pair the radio in the computer's own Bluetooth settings first, then connect here.</li><li>If you paired it before and it still fails, make the phone forget Kraken in its Bluetooth settings, and pair again.</li><li>Bluetooth is off while the radio plays broadcast FM.</li></ul></details></section>
+
+<section id="papp" hidden>
+<div class="pbar"><div><b id="pcall">Kraken</b><span id="pbat"></span></div><button class="quiet" id="bOff">Disconnect</button></div>
+<div class="psides" id="psides"></div>
+<div class="ptabs" role="tablist" aria-label="What to show"><button role="tab" id="t0" aria-controls="v0" aria-selected="true">Radio</button><button role="tab" id="t1" aria-controls="v1" aria-selected="false">Messages</button><button role="tab" id="t2" aria-controls="v2" aria-selected="false">Channels</button><button role="tab" id="t3" aria-controls="v3" aria-selected="false">Nearby</button><button role="tab" id="t4" aria-controls="v4" aria-selected="false">Setup</button></div>
+<p class="say" id="mp" role="status"></p>
+
+<div role="tabpanel" id="v0" aria-labelledby="t0"><div class="plive"><canvas id="pscr" width="128" height="128" aria-label="The radio's screen"></canvas>
+<div class="pkeys" id="pkeys"></div></div><p class="psmall">The picture takes two or three seconds the first time. The talk keys work only on the radio itself.</p></div>
+
+<div role="tabpanel" id="v1" aria-labelledby="t1" hidden><div id="plog" aria-live="polite"></div>
+<form id="pwrite"><label class="f">To<select id="pto"><option value="0">Everyone in your group</option></select></label><label class="f grow">Message<input id="ptext" maxlength="40" autocomplete="off" enterkeyhint="send"></label><button>Send</button></form>
+<p class="psmall"><span id="pleft">40</span> letters left. It goes out on the channel the radio is on.</p></div>
+
+<div role="tabpanel" id="v2" aria-labelledby="t2" hidden><label class="f">Find a channel<input id="pfind" type="search" autocomplete="off"></label><div id="plist"></div></div>
+
+<div role="tabpanel" id="v3" aria-labelledby="t3" hidden><div id="pnear"></div></div>
+
+<div role="tabpanel" id="v4" aria-labelledby="t4" hidden>
+<form id="pme" class="prow"><label class="f grow">Your callsign<input id="pcs" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false"></label><button>Save</button></form>
+<p class="psmall">Up to six letters and numbers. Messages, APRS and your group need it.</p>
+<label class="tick"><input type="checkbox" id="pgps"><span><b>Use this phone's location on the radio.</b> Repeaters near you, satellites and storm alerts then follow you while this page is open. It goes only to your radio.</span></label><p class="say" id="mg" role="status"></p>
+<p>The radio's clock was set when you connected.</p></div>
+</section>
+<details><summary>Technical log</summary><pre id="log"></pre></details>
