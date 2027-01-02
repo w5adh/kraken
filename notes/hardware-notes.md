@@ -175,3 +175,33 @@ PA4 only switches it. Kraken dims it by having TIM3 and DMA channel 3 write the 
 ## Satellites
 
 `site/orbit.js` reads two-line elements and works out SGP4's fixed values; the radio keeps 96 bytes for each satellite and does the rest in whole numbers (`src/orbit.c`). Against full SGP4 with real orbits from 31 December 2026 it was within 0.5 km after 7 days and 3.1 km after 15. Frequencies are from AMSAT's FM list. While tuned, the receive frequency is moved whenever it is 500 Hz off, by writing registers 38, 39 and 30 without closing the sound; whether that clicks on a real radio is not known yet. The squelch is set to 1 and Storm Watch waits. The talk frequency is set when the talk key goes down.
+
+## UV-22 (both of the owner's radios), read over the cable on 1 January 2027
+
+Screen with 8 held: UV22NRF, V0.10, BF. Blue round sticker M. Answers `PROGRAMBFNORMALU`, model `UV22    +L00000`. The two radios have the same factory calibration, byte for byte, in the UV-17 Pro GPS's layout. Its bands: 136-174, 400-520, 200-260. Chip and wiring not known yet.
+
+### Wiring, read from its own 0.10 firmware (copied from radio 1 with a one-page reader, 1 January 2027)
+
+AT32F421, as in the UV-K5 Plus. Every byte after the first 1 KB of the program was read; the first 1 KB is the reader's. Not yet checked on the radio, except the cable.
+
+| Part | Pins |
+|---|---|
+| Clock | internal 8 MHz / 2 x 27 = 108 MHz; no crystal used |
+| Screen (SPI2, same start-up values as the UV-K5 Plus, 0x36 = A0) | PB13, PB15, select PB12, command PC15, reset PB8, light PF7 (on or off) |
+| Memory chip (SPI1) | PA5, PA6, PA7, select PA2 |
+| Radio chip | select PB3, clock PB5, data PB6 |
+| FM chip | clock PA4, data PB6 |
+| Receive | below 300 MHz: radio chip's 0x33 bit 0x20; above: PA13 high |
+| Transmit | below 300 MHz: 0x33 bit 0x08; above: bit 0x04 |
+| Lamps | PB7 high while talking; green: 0x33 bit 0x10 |
+| Speaker amplifier | PB2 high |
+| Keys | columns PB0, PB4, PB10, PB11 pulled low in turn; rows PC13, PC14, PF6, PB14. Side keys pull PC14 (1) and PB14 (0) down by themselves. Same key codes as the UV-17 Pro GPS |
+| Channel knob | PA8, PA15 |
+| Talk key, cable | PA10, PA9 |
+| Battery | PA1; volts = top 8 bits x 0.0482 |
+| PA14 | driven low at the start, and before a restart; purpose unknown, kept low |
+| Power switch | the code looks at PB9, which it also drives low, so it never sees anything there. The reader ran without holding any pin, so the knob seems to cut the supply itself |
+
+Checked on the owner's radio with 0.13.3, 1 January 2027: screen, keys, receive and transmit through repeaters, NOAA and FM broadcast all work, so the wiring above is right. Corrections: the side key on PC14 is SK2 (0) and the one on PB14 is SK1 (1); the knob counts the other way round; the frame hides about the top five rows of the screen (`DOWN` and `HEAD` in src/gfx.h); the FM chip's own seek did not work, so 0.14.0 looks for stations itself (src/fm.c).
+
+Scanning, 0.14.0: the owner's videos of a UV-17 Pro GPS showed about 400 ms a channel on GMRS and 60 on marine VHF. The long look for weak signals was triggered by UHF hiss alone. Kraken now learns the usual hiss of each band (`rf_was_quiet` in src/rf.c); `sim/scan.py` checks it.

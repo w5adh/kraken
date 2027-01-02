@@ -14,7 +14,7 @@ b64 = lambda p: base64.b64encode(open(p, "rb").read()).decode()
 config, models, files, screens = json.loads(read("config.json")), [], {}, {}
 for p in sorted(glob.glob("models/*.json")):
     m = json.loads(read(p))
-    missing = {"id", "name", "short", "protocol", "answers", "version", "date", "firmware", "screen", "limit", "greeting", "gps", "status", "power"} - set(m)
+    missing = {"id", "name", "short", "protocol", "answers", "version", "date", "firmware", "screen", "limit", "tag", "greeting", "gps", "status", "power"} - set(m)
     if missing or m["protocol"] != "kdh" or not re.fullmatch(r"[a-z0-9-]{2,24}", m["id"]) or not re.fullmatch(r"[0-9a-z.-]{1,12}", m["version"]):
         sys.exit("%s: missing %s, or a protocol, id or version this site can't use" % (p, sorted(missing)))
     re.compile(m["answers"])
@@ -26,6 +26,7 @@ for p in sorted(glob.glob("models/*.json")):
     files[m["id"]] = {k: b64(m.pop(k)) for k in ("firmware", "backup", "art") if k in m}
     screens[m["id"]] = b64(m.pop("screen"))
     m["raw"] = raw
+    if not m["gps"] and "art" not in files[m["id"]]: sys.exit(p + ": a radio without GPS needs its lettering")
     models.append(m)
 models.sort(key=lambda m: m["id"] != "uv17progps")         # the first radio first
 top = max(models, key=lambda m: m["date"])
@@ -49,18 +50,18 @@ FEATURES = [
     ("sat", "Satellites", "A live globe with you, the satellite, the circle where it can be worked, and its path. Counts down to when it arrives and when it leaves, shows where to point, and corrects both frequencies as it passes."),
     ("near", "Near me", "The closest repeaters, with distance and direction, from anywhere in the US and with no phone. One press tunes one, with its offset and tone."),
     ("group", "My group", "Your radio sends your callsign and position in a short burst, and friends with Kraken see how far away you are and which way. Send it by hand, after you talk, or every five minutes. New, and not yet tried between real radios."),
-    ("fm", "FM radio", "Listen to broadcast stations while you wait for a call on your active channel. It goes quiet for the call, then comes back. Seek finds the next station, and nine fit on the number keys."),
+    ("fm", "FM radio", "Listen to broadcast stations while you wait for a call on your active channel. It goes quiet for the call, then comes back. Type a station, or let seek find the next one. Nine stay saved on the number keys."),
     ("type", "Type a frequency", "Press the number keys on the home screen, and the radio is there. Step up and down from it, talk on it, give it an offset and a tone, or save it. On the UV-K5 Plus, V/M switches between it and your channels."),
     ("edit", "Edit channels on the radio", "Change a name, frequency, tone, power or width, add a channel to any zone, or delete one. No computer needed."),
     ("name", "Easy-to-read channel names", "The channel name gets the most room on every screen, with the frequency in smaller type below. Callsign and town names are split so both can be read."),
-    ("dual", "Dual watch", "Two channels on the home screen, and the radio listens to both. Blue, or A/B on the UV-K5 Plus, switches between them. A side key watches just one."),
+    ("dual", "Dual watch", "Two channels on the home screen, and the radio listens to both. Blue, red on the UV-22, or A/B on the UV-K5 Plus, switches between them. A side key watches just one."),
     ("call", "Full-screen calls", "Any call fills the screen with the channel, its tone, a timer and a signal meter."),
     ("talk", "Transmit", "High, mid and low power from your radio's own factory settings, with analog tones and digital codes. It stops after three minutes."),
     ("lock", "Listen-only lock", "Lock any channel or a whole zone so the talk key does nothing there. NOAA weather and aircraft channels are always locked."),
     ("missed", "Missed calls", "Lists the channels that were active while nobody pressed a key, how many calls, and when. Open it from the menu."),
     ("battery", "Battery level", "The exact percentage and a picture of it, on the home screen and during calls. About shows the voltage."),
     ("screen", "Screen timer", "Choose when the screen dims and when it goes dark, and whether a call lights it. Any key wakes it."),
-    ("gps", "GPS", "On the UV-17 Pro GPS: your grid square, latitude, longitude, altitude and heading. You can switch it off to save the battery. On the UV-K5 Plus, pick one of your own places instead."),
+    ("gps", "GPS", "On the UV-17 Pro GPS: your grid square, latitude, longitude, altitude and heading. You can switch it off to save the battery. On the UV-K5 Plus and UV-22, pick one of your own places instead."),
     ("clock", "A clock that sets itself", "GPS sets the time on the UV-17 Pro GPS. Pick your time zone once, and US daylight saving changes happen on their own."),
     ("scan", "Scan", "Press a side key to run through the zone you're in. It stops on a call and skips channels you left out."),
     ("scope", "Band scope", "Shows 1.2 MHz around your channel, with a waterfall, and names the strongest signal. One key tunes to it, and another goes back."),
@@ -86,7 +87,7 @@ kraken = read("pages/kraken.svg")
 
 
 LINEUP = '<ul class="lineup">%s</ul>' % "".join('<li class="%s"><div class="ht">%s</div><strong>%s</strong><span>%s</span></li>' % (c, drawings.draw(d, p and "static/img/%s.webp" % p, kraken), n, "Available" if p else "Coming soon") for c, d, n, p in (
-    ("now", "uv17", "UV-17 Pro GPS", "home"), ("now", "k5plus", "UV-K5 Plus", "k5-home"), ("soon", "uv21", "UV-21", ""), ("soon", "uv22", "UV-22", ""), ("soon", "mini", "UV-5R Mini", "")))
+    ("now", "uv17", "UV-17 Pro GPS", "home"), ("now", "k5plus", "UV-K5 Plus", "k5-home"), ("now", "uv22", "UV-22", "k5-home"), ("soon", "uv21", "UV-21", ""), ("soon", "mini", "UV-5R Mini", "")))
 home = read("pages/home.html")
 for mark, text in {
     "LINEUP": LINEUP,
@@ -99,7 +100,7 @@ for mark, text in {
     assert "<!--%s-->" % mark in home, mark
     home = home.replace("<!--%s-->" % mark, text)
 
-PAGES = [("", "Home", "Kraken firmware", "New firmware for the Baofeng UV-17 Pro GPS and UV-K5 Plus: features, screens, the latest release and a browser installer.", ["home"], home),
+PAGES = [("", "Home", "Kraken firmware", "New firmware for the Baofeng UV-17 Pro GPS, UV-K5 Plus and UV-22: features, screens, the latest release and a browser installer.", ["home"], home),
          ("flash", "Flasher", "Kraken flasher", "Install or update Kraken on a Baofeng radio from Chrome or Edge.", ["cable", "codeplug", "firmware", "session", "flash"], read("pages/flash.html")),
          ("codeplug", "Codeplug editor", "Kraken codeplug editor", "Read, edit and write a Baofeng radio's channels in your browser.", ["cable", "codeplug", "session", "editor"], read("pages/codeplug.html")),
          ("places", "Places", "Kraken places", "Put satellites, repeaters and a county map in your radio.", ["cable", "codeplug", "atlas", "orbit", "session", "places"], read("pages/places.html")),

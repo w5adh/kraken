@@ -56,7 +56,9 @@ static int command(void)                 /* 0 = more to come, else how many byte
         board_send(out, 16);
         return 1;
     case 'M':
-#ifdef K5PLUS
+#ifdef UV22
+        board_send("UV22KRK", 7);
+#elif defined K5PLUS
         board_send("UVK5PLS", 7);
 #else
         board_send("UV17PRO", 7);

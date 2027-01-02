@@ -15,10 +15,11 @@ def swap(a, b):
 
 
 swap("model:'UV17PRO'", "model:'5RHNRF'")
-swap("s.includes('KRAKEN 0.13.2 board')", "s.includes('KRAKEN 0.13.2 board')&&s.includes(' k5plus art ')")
+swap("s.includes('KRAKEN 0.14.0 board')", "s.includes('KRAKEN 0.14.0 board')&&s.includes(' k5plus art ')")
 swap("if(f[1]===0x42&&R.kind!=='stock')", "if(f[1]===0x42&&R.kind==='kraken')")
 swap("if(s==='PROGRAMCOLORPROU')send([6]);continue}", "if(s==='PROGRAMBFNORMALU'?R.run==='stock':s==='PROGRAMCOLORPROU'&&R.run==='kraken')send([6]);continue}")
 swap("if(R.run!=='stock'&&R.run!=='kraken'){q.shift();continue}", "if(R.run==='plus'){if(q[0]===80&&q.length>=13&&String.fromCharCode(...q.slice(0,13))==='PROGRAMBF-5RH'){q.splice(0,13);send([6]);continue}if(q[0]===80&&q.length<13)return;if(q[0]===0xA6)R.ended=1;q.shift();continue}if(R.run!=='stock'&&R.run!=='kraken'){q.shift();continue}if(q[0]===84&&R.run==='kraken'){if(q.length<7)return;R.clock=q.splice(0,7);send([6]);continue}")
+swap(" gps 900 20 1", "")
 swap("' wx 0\\r\\n'", "' wx 0 k5plus art '+(R.nor[0x1F0000]===0x4B&&R.nor[0x1F0000+4]===R.flash[R.idAt]&&R.nor[0x1F0000+5]===R.flash[R.idAt+1]?1:0)+' places '+(have||R.nor[at]===75?R.nor[at+36]:0)+' time 0\\r\\n'")
 swap("a>=0x1FE000)throw", "a>=0x1FF000||a>>12===0x1EF||a>>12===0x1EE)throw")
 swap("if(a>=0xE000)throw", "if(a>=0xE000||R.run!=='kraken')throw")
@@ -82,7 +83,7 @@ with sync_playwright() as pw:
     assert json.load(open(tmp + "/k5.json"))["zones"][0]["channels"][0]["name"] == "W5YJ/STLWTR"
     was = bytes(p.evaluate("Array.from(R.nor.subarray(0,0x10000))")); install(p)
     assert bytes(p.evaluate("Array.from(R.nor.subarray(0,0x10000))")) == was, "the channels or the calibration changed"
-    p.wait_for_function("R.hits.some(h=>h[1]==='/hit?model=k5plus&version=0.13.2')")
+    p.wait_for_function("R.hits.some(h=>h[1]==='/hit?model=k5plus&version=0.14.0')")
     p.wait_for_function("!s4.inert"); p.evaluate("R.sent=0"); p.click("#bIns"); p.wait_for_timeout(500); said(p, "m4", "found 3 channels"); assert p.evaluate("R.sent") == 0, "an update sent lettering that was already there"
     assert not p.errors, p.errors
     state = p.evaluate("[Array.from(R.nor),Array.from(R.flash),'kraken']")

@@ -64,7 +64,7 @@ static uint32_t status(void)
 
 void fm_poll(ui_t *u, uint32_t now)
 {
-    static uint8_t on, loud, seeking;    /* on: 1 just switched on, 2 settled */
+    static uint8_t on, loud, seeking, finding;    /* on: 1 just switched on, 2 settled */
     static uint16_t at;
     static uint32_t t, looked;
     int play = u->fm && u->screen == SC_FM && !u->live;
@@ -95,10 +95,12 @@ void fm_poll(ui_t *u, uint32_t now)
         seeking = 0;
         t = now;
     }
+#ifndef UV22
     if (on == 2 && u->fm_seek && !seeking) { board_fm_sound(0); loud = 0; chip(SEEK, 0); seeking = 1; t = now; }
-    int want = play && on == 2 && !seeking && now - t > 60;
+#endif
+    int want = play && on == 2 && !seeking && now - t > 60 && !finding;
     if (want != loud) { loud = (uint8_t)want; chip(loud ? PLAY : MUTE, at); board_fm_sound(loud); }
-    if (on != 2 || now - looked < 100) return;
+    if (on != 2 || now - looked < 100 || (finding && now - t < 70)) return;
     looked = now;
     uint32_t s = status();
     fm_facts[0] = (uint16_t)(s >> 16);
@@ -106,6 +108,22 @@ void fm_poll(ui_t *u, uint32_t now)
     int m = (int)(s >> 9 & 127) / 6;
     u->fm_meter = (uint8_t)(m > 10 ? 10 : m);
     u->fm_station = s >> 8 & 1;
+#ifdef UV22
+    /* The owner's radio didn't seek when the chip was asked to, so Kraken looks for itself: a tenth at a time, until the signal has
+     * risen to a station and begins to fall again. */
+    static uint16_t from;
+    static uint8_t was, rose;
+    int r = (int)(s >> 9 & 127), up = u->fm_at >= FM_HIGH ? FM_LOW : u->fm_at + 1;
+    if (!u->fm_seek) { finding = 0; return; }
+    if (!finding) { finding = 1; from = u->fm_at; rose = 0; }
+    else if (rose && r <= was) { u->fm_at = u->fm_at <= FM_LOW ? FM_HIGH : (uint16_t)(u->fm_at - 1); u->fm_seek = finding = 0; return; }
+    else {
+        rose = r > was && r >= 20 && (u->fm_station || r >= 35);
+        if (u->fm_at == from) { u->fm_seek = finding = 0; return; }       /* all the way round */
+    }
+    was = (uint8_t)r;
+    u->fm_at = (uint16_t)up;
+#else
     if (!seeking) return;
     if ((s >> 30 & 1) || now - t > 6000) {
         int f = (int)(s >> 16 & 1023) + 760;
@@ -113,4 +131,5 @@ void fm_poll(ui_t *u, uint32_t now)
         u->fm_seek = 0;
         at = 0;                          /* tune to it the plain way */
     }
+#endif
 }

@@ -359,11 +359,11 @@ static void draw_sat(const ui_t *u)
     const pass_t *q = &pass[sv.i];
     int mine = u->tuned && u->tune_from == SC_SAT, xr = LEFT + WIDE - 1, xc = 123;
     sat_name(s, &sv.s);
-    gfx_text(&font_name, LEFT + 2, 0, T->text, s);
+    gfx_text(&font_name, LEFT + 2, HEAD, T->text, s);
     freq(s, mine ? u->tune.rx / 100 * 100 : sv.s.rx);
-    gfx_textr(&font_small, xr, 1, mine ? T->acc : T->mut, s);
-    if (mine) gfx_rrect(xr - 41, 15, 42, 13, 6, sv.armed ? T->hot : u->live ? T->acc : T->arm);
-    gfx_textr(&font_small, xr - (mine ? 5 : 0), 15, !mine ? T->acc : sv.armed || u->live ? T->bg : T->text, sv.armed ? "Arm" : mine ? u->live ? "Heard" : "Tuned" : "Tune");
+    gfx_textr(&font_small, xr, 1 + HEAD, mine ? T->acc : T->mut, s);
+    if (mine) gfx_rrect(xr - 41, 15 + HEAD / 2, 42, 13, 6, sv.armed ? T->hot : u->live ? T->acc : T->arm);
+    gfx_textr(&font_small, xr - (mine ? 5 : 0), 15 + HEAD / 2, !mine ? T->acc : sv.armed || u->live ? T->bg : T->text, sv.armed ? "Arm" : mine ? u->live ? "Heard" : "Tuned" : "Tune");
     if (!sv.t || (!sv.sky && !gl.fresh)) { gfx_textc(&font_town, MID, 65, T->text, !u->placed ? WAITING : "Working it out"); return; }
     if (sv.sky) draw_dome(); else draw_globe(u);
     int up = q->aos > 1 && sv.t >= q->aos && sv.t <= q->los;

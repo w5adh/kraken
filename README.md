@@ -1,12 +1,14 @@
 # Kraken
 
-New firmware for the Baofeng UV-17 Pro GPS and UV-K5 Plus, with a browser installer, a codeplug editor and an emulator.
+New firmware for the Baofeng UV-17 Pro GPS, UV-K5 Plus and UV-22, with a browser installer, a codeplug editor and an emulator.
 
 **Site:** <https://w5adh.github.io/kraken/>
 
 **Kraken has been used on the air on one real UV-17 Pro GPS** (original firmware 1.03, Cortex-M4): its owner has received and transmitted through an FM repeater with it. Power and audio have not been measured. Storm Watch has only been checked in a simulator, never against a real warning, so never make it your only one.
 
 **The UV-K5 Plus version (5RHNRF board) runs on a real radio**, where receiving, FM radio and loading the map have worked. It is the same program on other wiring (`k5plus/`). That radio has no GPS, so the website gives it up to eight places and the time. Its program memory is half the size, so its lettering lives in the memory chip, where the flasher puts it.
+
+**The UV-22 version (UV22NRF board, V0.10) runs on a real radio**, which has hit and heard repeaters with it and played FM and NOAA stations. It is the UV-K5 Plus version on other pins (`UV22` in `k5plus/board.c`). The flasher backs the radio up first, but the original firmware cannot be put back yet: the backup tool takes the place of its first page.
 
 Satellite tracking has only been checked in a simulator.
 
@@ -54,6 +56,7 @@ Built: satellites, Storm Watch, Near me, a screen timer, receive, dual watch, mi
 | `sim/orbit.c`, `sim/orbit_make.js` | The radio's satellite sums against full SGP4, and its passes against a search second by second |
 | `sim/sats.py` | Two whole passes: the screens, tuning, talking on shifted frequencies, and waking SO-50 |
 | `sim/extra.py` | Typing a frequency, saving, changing and deleting channels, FM radio, and the group, on both radios |
+| `make test-uv22` | The same runs on a simulated UV-22, and its channel knob |
 | `sim/hold.py`, `sim/hold.c` | The key test again, with everything the UV-K5 Plus keeps in its memory chip closed to plain reads |
 | `sim/light.py` | Dimming, going dark, and what wakes the screen |
 | `sim/side.py` | The side keys, single watch, and that nothing is drawn under the radio's frame |

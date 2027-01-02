@@ -74,6 +74,7 @@ void EXPORT(start)(int zb, int cb)
     u.no_channels = !store_total();
 }
 void EXPORT(press)(int k) { ui_key(&u, k); }
+void EXPORT(hold)(int k) { if (u.screen == SC_FM) { u.fm_hold = 1; ui_key(&u, k); u.fm_hold = 0; } }      /* a number key held down */
 void EXPORT(seconds)(int s) { u.seconds = (uint16_t)s; }
 static uint32_t dice(void) { static uint32_t x = 7; x = x * 1664525u + 1013904223u; return x >> 20; }
 void EXPORT(tick)(double ms)                              /* and a pretend band: some signals stay, one comes and goes */

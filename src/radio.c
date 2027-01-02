@@ -273,6 +273,7 @@ void radio_poll(ui_t *u, uint32_t now)
     if (r.c.rx_tone && (rf_read(0x0C) & 2) && now - r.t_tune < TONE_WAIT) return;
     if (now - r.t_tune < (rf_near() ? LOOK : u->scanning ? DWELL : WATCH) || (r.t_end && now - r.t_end < HANG)) return;
     r.t_end = 0;
+    rf_was_quiet();
     if (!(u->tuned && u->tune_from == SC_SAT) && guard_poll(u, now)) { r.tuned = 0; return; }
     if (u->scanning) {
         scan_on(u);

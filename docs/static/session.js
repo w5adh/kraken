@@ -27,7 +27,7 @@ async function who() {
   const k = await askKraken(cable);
   if (k) {
     log(k);
-    const is = k.includes(" k5plus ") ? "k5plus" : "uv17progps";
+    const is = (KRAKEN.models.find(m => k.includes(m.tag)) || { id: "uv17progps" }).id;
     if (is !== model.id) throw new Error("This radio runs Kraken for the " + (KRAKEN.models.find(m => m.id === is) || { short: "other model" }).short + ", not for the " + model.short + ". Nothing was changed. Choose the right radio at the top.");
     return "kraken";
   }

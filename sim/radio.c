@@ -19,7 +19,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int MHZ = 48, k5;                  /* k5: the Baofeng UV-K5 Plus */
+static int MHZ = 48, k5, u22;             /* k5: the Baofeng UV-K5 Plus; u22 with it: the UV-22, whose pins differ */
+static int nor_cs = 8;
 #define TIM3_AT 0x40000400u
 static uint8_t flash[128 * 1024], ram[24 * 1024], nor[1 << 21];
 static uint32_t R[16], N, Z, C, V, cpuid;
@@ -82,7 +83,7 @@ static void lcd_byte(int dc, uint8_t b)
     }
     if (cmd_ == 0x2A) { if (nd == 1) x0 = b; if (nd == 3) x1 = b; }
     else if (cmd_ == 0x2B) { if (nd == 1) y0_ = b; if (nd == 3) y1_ = b; }
-    else if (cmd_ == 0x36 && b != 0x60) die("screen turned the wrong way", b);
+    else if (cmd_ == 0x36 && b != (u22 ? 0xA0 : 0x60)) die("screen turned the wrong way", b);
     else if (cmd_ == 0x3A && b != 0x05) die("wrong color depth", b);
     else if (cmd_ == 0x2C) {
         if (half < 0) { half = b; return; }
@@ -171,6 +172,7 @@ static uint32_t fm_status(void)
         fm_reg[2] &= (uint16_t)~0x100;
     }
     for (int i = 0; i < fm_stations_n; i++) st |= fm_stations[i] == fm_at;
+    if (!st) for (int i = 0; i < fm_stations_n; i++) if (abs(fm_stations[i] - fm_at) < 3) return (done || !(fm_reg[2] & 0x100) ? 0x40000000u : 0) | (uint32_t)(fm_at - 760) << 16 | (uint32_t)(abs(fm_stations[i] - fm_at) == 1 ? 38 : 22) << 9 | 1u << 8;      /* next to one it is heard too, weaker */
     return (uint32_t)(done || !(fm_reg[2] & 0x100) ? 0x4000 : 0) << 16 | (uint32_t)(fm_at ? fm_at - 760 : 0) << 16 | (uint32_t)(st ? 50 : 8) << 9 | (uint32_t)st << 8;
 }
 static void fm_put(int i, int v)
@@ -265,11 +267,12 @@ static int level(void)                   /* of the sound: speech wanders, data a
     if (k == 3) return 12;
     return 40 + (int)((steps / 288000 * 7919) % 37);
 }
+static int uhf_hiss = 73, want_tunes, tunes;
 static double lazy;                                       /* ms the squelch takes to open for a weak signal */
 static uint16_t rf_value(int r)
 {
     ev_t *e = heard();
-    int s = e && now() - tuned > 4 ? (int)e->y : (tuned_to() < 30000000 ? 98 : 73) + (int)(steps / 977 % 7);      /* noise reads lower on UHF, as the factory's table says */
+    int s = e && now() - tuned > 4 ? (int)e->y : (tuned_to() < 30000000 ? 98 : uhf_hiss) + (int)(steps / 977 % (uhf_hiss > 73 ? 4 : 7));      /* noise reads lower on UHF, as the factory's table says */
     fsk_run();
     if (r == 0x6F) return (uint16_t)level();
     if (r == 0x5F && rf[0x72] == 0x3065) { if (!post.ready || post.got > 7) die("read a message that isn't there", 0); int i = post.got++; return (uint16_t)(post.in[i * 2] << 8 | post.in[i * 2 + 1]); }
@@ -301,7 +304,9 @@ static void paths_ok(int p)
 static void rf_set(int r, uint16_t v)
 {
     if (k5 && r == 0x33) {                                /* the paths hang on the chip's own pins 3 to 6; a 1 in the high byte makes a pin an input */
-        if (v & 0x7800) die("a path's pin is not an output", v);
+        if (v & (u22 ? 0x3C00 : 0x7800)) die("a path's pin is not an output", v);
+        if (u22) out_pins[4] = 1u << 5 | 1u << 6 | (v >> 5 & 1) | (v >> 3 & 1) << 2 | (v >> 2 & 1) << 3 | (v >> 4 & 1) << 7;
+        else
         out_pins[4] = 1u << 5 | (v >> 5 & 1) | (v >> 6 & 1) << 1 | (v >> 3 & 1) << 2 | (v >> 4 & 1) << 3;
         paths_ok(4);
     }
@@ -322,7 +327,7 @@ static void rf_set(int r, uint16_t v)
     if (r == 0x36 && v && !(k5 && v == 0x7F) && rf[0x30] != 0xC1FE) die("amplifier on without a carrier", v);
     if (r == 0x30 && v != 0xC1FE && amp()) die("carrier off before the amplifier", v);
     if (rf[0x30] == 0xC1FE && (r == 0x38 || r == 0x39)) die("changed frequency while transmitting", v);
-    if ((r == 0x30 && v == 0xBFF1)) tuned = listening = now();
+    if ((r == 0x30 && v == 0xBFF1)) { tuned = listening = now(); tunes++; }
     if (r == 0x08) { if (v & 0x8000) dcs_hi = v & 0xFFF; else dcs_lo = v & 0xFFF; }
     rf[r] = v;
 }
@@ -392,6 +397,30 @@ static int fm_level(void);
 static uint32_t inputs(int p)
 {
     uint32_t v = out_pins[p];
+    if (u22) {
+        static const uint8_t t[20] = { 255, 0, 255, 1, 6, 10, 3, 14, 7, 11, 4, 15, 8, 12, 2, 16, 9, 13, 5, 17 }, col[5] = { 99, 0, 4, 10, 11 };
+        uint32_t q = 99;
+        int down = 0;
+        on('k', &q);
+        for (int i = 0; i < 20; i++) if (t[i] == q && (i < 4 || (!(out_pins[B] >> col[i / 4] & 1) && is_output(B, col[i / 4])))) down |= 1 << i % 4;
+        if (p == A) {
+            int a = 1, b = 1;                             /* the channel knob: both contacts change at each click, 2 ms apart */
+            for (int i = 0; i < nev; i++) if (ev[i].k == 'T' && now() >= ev[i].a) {
+                int n = (int)((now() - ev[i].a) / 15), most = (int)ev[i].x;
+                double in = now() - ev[i].a - n * 15;
+                for (int j = 0; j <= n && j < most; j++) { int lead = j < n || in > 0, lag = j < n || in > 2; if (!ev[i].y) { int z = lead; lead = lag; lag = z; } a ^= lead; b ^= lag; }
+            }
+            v = (v & ~(1u << 10 | 1u << 8 | 1u << 15)) | (on('p', 0) ? 0 : 1u << 10) | (uint32_t)a << 8 | (uint32_t)b << 15;
+        }
+        if (p == B) {
+            v = (v & ~(1u << 14)) | (down & 8 ? 0 : 1u << 14);
+            if (!lvl(rf_cs) && rf_n >= 8 && (rf_in >> (rf_n > 8 ? rf_n - 8 : 0) & 0x80)) v = (v & ~64u) | (uint32_t)(rf_out >> 15 & 1) << 6;
+            else if (lvl(rf_cs) && !is_output(B, 6)) v = (v & ~64u) | (uint32_t)fm_level() << 6;
+        }
+        if (p == CC) v = (v & ~(3u << 13)) | (down & 1 ? 0 : 1u << 13) | (down & 2 ? 0 : 1u << 14);
+        if (p == F) v = (v & ~64u) | (down & 4 ? 0 : 64);
+        return v;
+    }
     if (k5) {
         static const uint8_t t[20] = { 18, 19, 20, 1, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 3, 4, 2, 5 };
         uint32_t q = 99;
@@ -452,7 +481,7 @@ static void drive(int p, uint32_t set, uint32_t clr)
         if (up >> (rf_ck & 15) & 1) rf_clock(1);
         if (down >> (rf_ck & 15) & 1) rf_clock(0);
     }
-    if (p == A && (up >> 8 & 1) && (ncmd == 2 || ncmd == 0x20) && nn >= 32) {
+    if (p == A && (up >> nor_cs & 1) && (ncmd == 2 || ncmd == 0x20) && nn >= 32) {
         uint32_t a = naddr & 0xFFFFFF;
         if (!wel) die("memory chip change without permission", a);
         if ((a >= 0xB000 && a < 0xC000) || (a >= 0x8000 && a < 0xA000) || (a >= 0xE000 && a < 0x14C000) || a >= 0x1FF000 || (k5 && a >= 0xC000 && a < 0xE000)) die("changed memory it must not touch", a);
@@ -465,7 +494,7 @@ static void drive(int p, uint32_t set, uint32_t clr)
         wel = 0;
         ncmd = 0;
     }
-    if (p == A && (down >> 8 & 1)) { nn = 0; naddr = 0; ncmd = 0; }
+    if (p == A && (down >> nor_cs & 1)) { nn = 0; naddr = 0; ncmd = 0; }
     if (!k5 && p == A && !lvl(PIN(A, 8))) {
         if (up >> 5 & 1) nor_clock(1);
         if (down >> 5 & 1) nor_clock(0);
@@ -598,6 +627,7 @@ static void gps_heard_from_us(uint8_t c)
 static uint32_t tim14[16];
 static int lamp(void)
 {
+    if (u22) return lvl(PIN(F, 7)) && is_output(F, 7) ? 2 : 0;
     if (k5) {
         int m = reg[A][0] >> 8 & 3;
         if (m == 1) return lvl(PIN(A, 4)) ? 2 : 0;
@@ -647,6 +677,7 @@ static int k5_write(uint32_t a, uint32_t v)
 {
     if (a == 0x40021000 || a == 0x40021004) {
         rcc[(a - 0x40021000) / 4] = v;
+        if (u22) { if (a == 0x40021004 && (v & 3) == 2 && (v != 0x20288002 || !(rcc[0] >> 24 & 1))) die("not the clock this radio runs at", v); return 1; }
         if (a == 0x40021004 && (v & 3) == 2 && ((v >> 16 & 3) != 3 || (v >> 18 & 15) != 13 || v >> 29 & 3 || !(rcc[0] >> 24 & 1))) die("not the clock this radio runs at", v);
         return 1;
     }
@@ -655,17 +686,17 @@ static int k5_write(uint32_t a, uint32_t v)
     if (a == 0x40003800) { if (!(rcc[7] >> 14 & 1)) die("screen's port has no clock", a); k5_reg[1] = v; return 1; }
     if (a == 0x4001300C) {
         if ((k5_reg[0] & 0x344) != 0x344 || (reg[A][0] >> 10 & 63) != 0x2A) die("memory chip's port is not set up", k5_reg[0]);
-        if (lvl(PIN(A, 8))) die("memory chip used while not selected", v);
+        if (lvl(PIN(A, nor_cs))) die("memory chip used while not selected", v);
         spi1_in = nor_spi((uint8_t)v);
         return 1;
     }
     if (a == 0x4000380C) {
         if ((k5_reg[1] & 0x344) != 0x344 || (reg[B][0] >> 26 & 3) != 2 || (reg[B][0] >> 30 & 3) != 2) die("screen's port is not set up", k5_reg[1]);
-        if (lvl(PIN(B, 2)) || !is_output(B, 2) || !is_output(B, 14) || !lvl(PIN(B, 12))) die("screen written while not ready", v);
-        lcd_byte(lvl(PIN(B, 14)), (uint8_t)v);
+        if (u22 ? lvl(PIN(B, 12)) || !is_output(B, 12) || !is_output(CC, 15) || !is_output(B, 8) || !lvl(PIN(B, 8)) : lvl(PIN(B, 2)) || !is_output(B, 2) || !is_output(B, 14) || !lvl(PIN(B, 12))) die("screen written while not ready", v);
+        lcd_byte(lvl(u22 ? PIN(CC, 15) : PIN(B, 14)), (uint8_t)v);
         return 1;
     }
-    if (a == 0x40013808) { if (v < 1036 || v > 1047) die("cable at the wrong speed", v); return 1; }
+    if (a == 0x40013808) { if (u22 ? v < 935 || v > 940 : v < 1036 || v > 1047) die("cable at the wrong speed", v); return 1; }
     if (a == 0x4001380C) return v == 0x200C;
     if (a >= 0x40002000 && a < 0x40002040) { if (!(rcc[7] >> 8 & 1)) die("the dimmer has no clock", a); tim14[(a - 0x40002000) / 4] = v; return 1; }
     return 0;
@@ -693,6 +724,7 @@ static uint32_t rd(uint32_t a, int n)
             if (!adc_done || now() < adc_done) die("read the battery too soon", a);
             if ((reg[A][0] >> (m0 ? 2 : 4) & (m0 ? 3 : 15)) != (m0 ? 3u : 0u) || adc[NEW ? 10 : 13] != (NEW ? 2u : 1u)) die("measured something else than the battery", a);
             adc_done = 0;
+            if (u22) return mv * 160 / 482 + (uint32_t)(steps / 1999 % 5) - 2;
             if (k5) return mv * 2537 / 7600 + (uint32_t)(steps / 1999 % 5) - 2;
             return (mv + 300) * 1000 / 3075 + (uint32_t)(steps / 1999 % 5) - 2;
         }
@@ -721,6 +753,7 @@ static void finish(const char *how)
     if (g_read) printf("  GPS: %ld bytes read, %ld waited over 0.35 of their 1.04 ms, %d lost\n", g_read, g_slow, g_lost);
     if (g_lost * 500 > g_read) { printf("  FAILED: too many GPS bytes lost\n"); failed = 1; }
     if (!k5 && !strcmp(how, "power let go") && !lvl(gps_pin)) { printf("  FAILED: GPS left on\n"); failed = 1; }
+    if (want_tunes) { printf("  tuned %d times\n", tunes); if (tunes < want_tunes) { printf("  FAILED: wanted %d\n", want_tunes); failed = 1; } }
     if (rf[0x30] == 0xC1FE) { printf("  FAILED: still transmitting\n"); failed = 1; }
     for (int i = 0; i < nev; i++) if (strchr("xhtlfLm", ev[i].k) && !ev[i].done) left++;
     printf("  %s at %.0f ms, stack %u bytes, %s\n", how, now(), ram_top - low_sp, failed || left ? "FAILED" : "every check passed");
@@ -981,6 +1014,7 @@ static void look(void)
             }
         }
         if (ev[i].k == 'e') finish("ended");
+        if (u22 && ev[i].k == 'o') finish("switched off");      /* its knob cuts the supply */
     }
 }
 
@@ -1012,6 +1046,10 @@ int main(int c, char **v)
         vhf = PIN(4, 0); uhf = PIN(4, 1); tx1 = PIN(4, 2); tx2 = PIN(4, 3); sel = PIN(4, 5); out_pins[4] = 1u << 5;
         spk = PIN(B, 7); torch = PIN(F, 7); rf_cs = PIN(CC, 13); rf_ck = PIN(A, 2); rf_io = PIN(A, 3); hold = PIN(F, 6); gps_pin = PIN(4, 6); fm_ck = PIN(CC, 15); fm_io = PIN(A, 3);
         out_pins[4] |= 1u << 6;
+        if (!strcmp(v[5] + strlen(v[5]) - 4, "u22_")) {  /* files named so are for the UV-22 */
+            u22 = 1; MHZ = 108; nor_cs = 2;
+            uhf = PIN(A, 13); spk = PIN(B, 2); torch = PIN(B, 7); rf_cs = PIN(B, 3); rf_ck = PIN(B, 5); rf_io = PIN(B, 6); hold = PIN(D, 9); fm_ck = PIN(A, 4); fm_io = PIN(B, 6);
+        }
         if (n > 60 * 1024) { printf("  FAILED: the image is too big for this radio\n"); return 1; }
     }
     char line[400], k[20];
@@ -1023,6 +1061,9 @@ int main(int c, char **v)
         else if (!strcmp(k, "key")) { e->k = 'k'; sscanf(line, "%*s %u %lf %lf", &e->x, &e->a, &e->b); }
         else if (!strcmp(k, "ptt")) { e->k = 'p'; sscanf(line, "%*s %lf %lf", &e->a, &e->b); }
         else if (!strcmp(k, "off")) { e->k = 'o'; sscanf(line, "%*s %lf", &e->a); e->b = 1e12; }
+        else if (!strcmp(k, "turn")) { int n; e->k = 'T'; sscanf(line, "%*s %lf %d", &e->a, &n); e->x = (uint32_t)(n < 0 ? -n : n); e->y = n < 0; }
+        else if (!strcmp(k, "hiss")) { sscanf(line, "%*s %d", &uhf_hiss); continue; }
+        else if (!strcmp(k, "tunes")) { sscanf(line, "%*s %d", &want_tunes); continue; }
         else if (!strcmp(k, "fmskips")) { sscanf(line, "%*s %d", &fm_skips); continue; }
         else if (!strcmp(k, "update")) { e->k = 'u'; sscanf(line, "%*s %lf", &e->a); }
         else if (!strcmp(k, "shot")) { e->k = 'x'; sscanf(line, "%*s %lf %39s", &e->a, e->name); }

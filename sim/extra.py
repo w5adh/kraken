@@ -16,11 +16,14 @@ CODES[0xF212] = 0
 write("ex_codes.bin", bytes(CODES))
 
 
+SEEK = {"u22": 18000, "k5": 0, "m0": 0, "m4": 0}            # the UV-22 looks for stations itself, a tenth at a time
+
+
 class Day:
     """A script that keeps its own time."""
     def __init__(self, radio, t=3500):
         self.radio, self.t = radio, t
-        self.s = ["put 1F0000 build/k5plus-art.bin", "atlas build/sim/k5atlas.bin"] if radio == "k5" else ["atlas build/sim/atlas.bin", "gps 0 %d 10127 9 0" % T]
+        self.s = ["put 1F0000 build/%s-art.bin" % {"k5": "k5plus", "u22": "uv22"}[radio], "atlas build/sim/k5atlas.bin"] if radio in ("k5", "u22") else ["atlas build/sim/atlas.bin", "gps 0 %d 10127 9 0" % T]
 
     def key(self, *codes, gap=170):
         for c in codes:
@@ -30,6 +33,11 @@ class Day:
 
     def type(self, text, gap=170):
         return self.key(*[D[c] for c in text if c != "."], gap=gap)
+
+    def hold(self, c):
+        self.s.append("key %d %d %d" % (D[c], self.t, self.t + 700))
+        self.t += 800
+        return self
 
     def menu(self, row):
         return self.key(GREEN, *[DOWN] * row, GREEN)
@@ -51,8 +59,8 @@ class Day:
         if ONLY and name not in ONLY:
             return ""
         s = self.s + (["saveall build/sim/" + save] if save else []) + ["end %d" % (self.t + 500)]
-        image = "build/k5plus.bin" if self.radio == "k5" else "build/kraken.bin"
-        r = subprocess.run(["build/radio", image, self.radio, "build/sim/" + mem, write("ex_%s_%s.txt" % (self.radio, name), s), "build/sim/%s_ex_%s_" % (self.radio, name)], capture_output=True, text=True)
+        image = {"k5": "build/k5plus.bin", "u22": "build/uv22.bin"}.get(self.radio, "build/kraken.bin")
+        r = subprocess.run(["build/radio", image, "k5" if self.radio == "u22" else self.radio, "build/sim/" + mem, write("ex_%s_%s.txt" % (self.radio, name), s), "build/sim/u22_" if self.radio == "u22" else "build/sim/%s_ex_%s_" % (self.radio, name)], capture_output=True, text=True)
         print(self.radio, name, "|", " | ".join(x.strip() for x in r.stdout.splitlines()[1:] if "GPS:" not in x), r.stderr.strip())
         if (r.returncode == 0) != ok:
             sys.exit("the simulated run '%s' failed" % name)
@@ -66,7 +74,7 @@ def channel(nor, i):
 
 if __name__ == "__main__":
     subprocess.run(["node", "sim/k5_make.js", "build/sim/k5atlas.bin"], check=True, stdout=subprocess.DEVNULL)
-    for radio in ("k5", "m0", "m4"):
+    for radio in ("k5", "u22", "m0", "m4"):
         # typed: heard, talked on, and gone again; and things that aren't frequencies
         d = Day(radio).type("14658").shot("typing").key(GREEN).wait(300)
         d.at("sig 14658000 170 0 T %d" % (d.t + 3000)).wait(1500).at("hear T 14658000").shot("tuned").wait(2500)
@@ -98,21 +106,21 @@ if __name__ == "__main__":
         for f in (889, 1017, 1045): d.s.append("fm %d" % f)
         d.type("88.9").key(GREEN).wait(700).at("hear T 889").shot("fm")
         for _ in range(9): d.at("tuned T %d" % A).wait(130)                  # dual watch is on: every change of channel would be a pop in the sound
-        d.key(UP).wait(500).at("hear T 890").key(GREEN).wait(1500).at("hear T 1017").type("01").wait(300).shot("set")
-        d.key(GREEN).wait(1500).at("hear T 1045").type("1").wait(500).at("hear T 1017")
+        d.key(UP).wait(500).at("hear T 890").key(GREEN).wait(SEEK[radio] + 1500).at("hear T 1017").type("01").wait(300).shot("set")
+        d.key(GREEN).wait(1500 + SEEK[radio] // 4).at("hear T 1045").hold("1").wait(300).at("hear T 1017").type("1").shot("fm_typing").type("04.5").wait(500).at("hear T 1045").type("889").wait(400).at("hear T 889").type("300").wait(300).type("10").key(BLUE, BLUE).wait(200).at("hear T 889").hold("1").wait(300).at("hear T 1017")
         d.at("sig %d 170 0 T %d" % (A, d.t + 2500)).wait(1500).at("hear T %d" % A).shot("call").wait(3200).at("hear T 1017")
         d.at("ptt T %d" % (d.t + 1000)).wait(700).at("send T 14611500 885 %x" % LO).wait(1700).at("hear T 1017").wait(5500).key(BLUE).wait(400).at("hear T 0").wait(200)
         d.run("fm", save="ex_%s_fm.bin" % radio)
         if not ONLY or "fm" in ONLY:
             Day(radio).s.append("fm 1017")
             e = Day(radio); e.s.append("fm 1017"); e.menu(8).wait(700).at("hear T 1017").shot("kept").run("fm2", mem="ex_%s_fm.bin" % radio)
-        # one that misses a byte now and then is told again
-        if radio != "k5":
+        if radio == "u22": continue                       # the rest is the same code on the same processor as the UV-K5 Plus
+        if radio not in ("k5", "u22"):
             d = Day(radio); d.s += ["fm 889", "fm 1017", "fmskips 11"]
             d.type("88.9").key(GREEN).wait(1500).at("hear T 889").key(UP).wait(900).at("hear T 890").key(BLUE).wait(500).at("hear T 0").run("fmskips")
         # the group: a callsign, where you are sent by hand, after talking, and heard from another radio
-        d = Day(radio, 9000 if radio != "k5" else 3500).menu(9).key(DOWN, DOWN, DOWN, GREEN)
-        call = {"k5": ("9", "5555", "2", "3", "44"), "m0": ("55", "22", "5555", "99", "999", "9999"), "m4": ("66", "5555", "2")}[radio]
+        d = Day(radio, 9000 if radio not in ("k5", "u22") else 3500).menu(9).key(DOWN, DOWN, DOWN, GREEN)
+        call = {"u22": ("9", "5555", "2", "3", "44"), "k5": ("9", "5555", "2", "3", "44"), "m0": ("55", "22", "5555", "99", "999", "9999"), "m4": ("66", "5555", "2")}[radio]
         for k in call: d.type(k, gap=150).wait(1300)
         d.shot("callsign").key(GREEN).wait(400).key(*[DOWN] * 0)
         d.at("beacon T %d" % (d.t + 4000)).key(GREEN).wait(700).shot("sending").wait(3000).shot("sent")
@@ -137,13 +145,13 @@ if __name__ == "__main__":
         # the VFO: type, step, talk, type another from there, and on the K5 Plus its V/M key: pressed, back and forth; held, the zones
         d = Day(radio).type("14652").key(GREEN).wait(300).key(UP, UP).wait(200).at("tuned T 14653000").shot("vfo").key(DOWN).wait(200).at("tuned T 14652500")
         d.at("ptt T %d" % (d.t + 800)).wait(600).at("send T 14652500 0 %x" % LO).wait(700).type("446").shot("vfo_type").key(GREEN).wait(300).key(UP).wait(200).at("tuned T 44601250")
-        if radio == "k5":
+        if radio in ("k5", "u22"):
             d.key(19).wait(200).shot("memory").key(19).wait(300).at("tuned T 44601250").shot("vfo_again").key(19).wait(200)
             d.s.append("key 19 %d %d" % (d.t, d.t + 800)); d.wait(900).shot("zones_held").key(BLUE, BLUE)
             d.at("sig %d 170 0 T %d" % (A, d.t + 4000)).wait(700).key(18).shot("ab_in_call")
         d.run("vfo")
     for radio, other in (("k5", "m0"), ("m0", "k5"), ("m4", "m0")):
         f = "build/sim/%s_ex_group_mail_0.bin" % other
-        d = Day(radio, 9000 if radio != "k5" else 4000)
+        d = Day(radio, 9000 if radio not in ("k5", "u22") else 4000)
         d.at("sig %d 170 0 T %d" % (A, d.t + 1300)).at("mail %d %d %s" % (d.t + 800, A, f)).wait(1500).shot("home").menu(9).shot("list").key(GREEN).shot("who").run("heard", mem="ex_%s_group.bin" % radio)
     print("typing, channels, the broadcast radio and the group: all right")

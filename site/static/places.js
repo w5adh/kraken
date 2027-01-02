@@ -86,7 +86,7 @@ async function reached() {                 /* connects, and says what Kraken sai
   await connect();
   const k = await askKraken(cable), v = k && k.match(/KRAKEN 0\.(\d+)/);
   if (!v) throw new Error("Kraken didn't answer. Check that the radio is on, that it runs Kraken, and that the plug is pushed in.");
-  if (k.includes(" k5plus ") !== (model.id === "k5plus")) throw new Error("This isn't a " + model.short + ". Choose the right radio at the top.");
+  if (!k.includes(model.tag)) throw new Error("This isn't a " + model.short + ". Choose the right radio at the top.");
   if (+v[1] < 11) throw new Error("This radio's Kraken is too old for this. Update it on the Flasher page first.");
   log(k);
 }

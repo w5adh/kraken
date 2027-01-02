@@ -8,7 +8,12 @@ static const uint16_t start[][2] = {
     { 0x09, 0x006F }, { 0x09, 0x106B }, { 0x09, 0x2067 }, { 0x09, 0x3062 }, { 0x09, 0x4050 }, { 0x09, 0x5047 },
     { 0x09, 0x603A }, { 0x09, 0x702C }, { 0x09, 0x8041 }, { 0x09, 0x9037 }, { 0x09, 0xA025 }, { 0x09, 0xB017 },
     { 0x09, 0xC0E4 }, { 0x09, 0xD0CB }, { 0x09, 0xE0B5 }, { 0x09, 0xF09F },
-    { 0x21, 0x06D8 }, { 0x5C, 0x5665 }, { 0x5D, 0x0F00 }, { 0x72, 0x3065 }, { 0x74, 0xFA02 }, { 0x44, 0x8F88 }, { 0x45, 0x3201 },
+    { 0x21, 0x06D8 }, { 0x5C, 0x5665 }, { 0x5D, 0x0F00 }, { 0x72, 0x3065 }, 
+#ifdef UV22
+    { 0x74, 0xFEF0 }, { 0x44, 0x8D8F }, { 0x45, 0x3359 },
+#else
+    { 0x74, 0xFA02 }, { 0x44, 0x8F88 }, { 0x45, 0x3201 },
+#endif
     { 0x7D, 0xE952 }, { 0x48, 0xB3BF }, { 0x1F, 0x5454 }, { 0x3E, 0xA037 }, { 0x77, 0x88EF }, { 0x4F, 0x3732 }, { 0x26, 0x13A0 },
 };
 
@@ -158,7 +163,17 @@ int rf_strength(void)                    /* evened out between bands */
     return (rf_read(0x67) & 0x1FF) + (w < 0 ? 0 : w);
 }
 
-int rf_near(void) { return (rf_read(0x67) & 0x1FF) + 5 >= (levels(at) >> 8); }      /* within 2.5 dB of opening the squelch, or over it */
+static uint16_t hiss[2];                 /* how strong nothing reads, below and above 300 MHz: on UHF that can be just under the squelch */
+void rf_was_quiet(void)                  /* a channel with nothing on it is being left */
+{
+    uint16_t *h = &hiss[at >= 30000000], v = rf_read(0x67) & 0x1FF;
+    if (!*h || v < *h) *h = v; else ++*h;                 /* follows it down at once, and up slowly: a weak signal must not become the usual */
+}
+int rf_near(void)                        /* within 2.5 dB of opening the squelch, and clearly over the usual hiss */
+{
+    int v = rf_read(0x67) & 0x1FF;
+    return v + 5 >= (levels(at) >> 8) && v >= hiss[at >= 30000000] + 10;
+}
 
 int rf_open(const chan_t *c)
 {

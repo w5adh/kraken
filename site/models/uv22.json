@@ -1,0 +1,27 @@
+{
+  "id": "uv22",
+  "name": "Baofeng UV-22",
+  "short": "UV-22",
+  "protocol": "kdh",
+  "tag": " uv22 ",
+  "answers": "^UV-?22",
+  "version": "0.14.0",
+  "date": "2027-01-01",
+  "firmware": "../build/uv22.bin",
+  "art": "../build/uv22-art.bin",
+  "screen": "../build/uv22.wasm",
+  "backup": "../build/uv22-backup.bin",
+  "limit": 61440,
+  "flash": 65536,
+  "greeting": "PROGRAMBFNORMALU",
+  "gps": false,
+  "status": "New, and used on the air on one radio",
+  "power": "Wait 5 seconds in between. If nothing happens, do it again while holding both small side keys.",
+  "known": [
+    {
+      "name": "V0.10 on the UV22NRF board",
+      "size": 59292,
+      "sha256": "9b21e004e14ad1f31c30d7b9ecf55d992eafa99be5ed0c86f71f67bc194181f0"
+    }
+  ]
+}

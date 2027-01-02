@@ -10,6 +10,7 @@ void rf_tune_raw(uint32_t f);            /* for the band scope */
 void rf_tune_narrow(uint32_t f);         /* and for finding a signal's exact place */
 void rf_follow(uint32_t f);              /* a small step without losing the sound, for a satellite */
 int rf_strength(void);                   /* 0 to 511, half-decibel steps */
+void rf_was_quiet(void);                 /* call when leaving a channel with nothing on it */
 int rf_near(void);
 int rf_open(const chan_t *c);            /* 1 = a signal, with the right tone if one is set */
 void rf_sound(const chan_t *c, int on);

@@ -18,7 +18,7 @@ static void show(void)
 {
     static uint8_t strip;
     int y = strip * STRIP_H;
-    gfx_strip(y);
+    gfx_strip(y - DOWN);
     ui_draw(&ui);
     lcd_window(0, y, LCD_W, STRIP_H);
     lcd_pixels(gfx_buf, LCD_W * STRIP_H);
@@ -79,8 +79,15 @@ static void keys(uint32_t now)
     } else if (sure >= 0 && (int32_t)(now - again) >= 0) {
         int m = meaning(sure);
         again = now + 120;
+        if (ui.screen == SC_FM && m > KEY_DIGIT) { ui.fm_hold = 1; ui_key(&ui, m); ui.fm_hold = 0; again = now + 60000; }      /* held: a saved station */
         if (ui_light(&ui) && (m == KEY_UP || m == KEY_DOWN || (m == KEY_2 && ui.screen != SC_QUICK))) ui_key(&ui, m);
     }
+#ifdef UV22
+    for (int n = board_turned(); n; n += n > 0 ? -1 : 1) {       /* the channel knob: clockwise is the next channel, and the next row of a list */
+        int value = ui.screen == SC_HOME || ui.screen == SC_RX || ui.screen == SC_TUNED || ui.screen == SC_FM || ui.screen == SC_SCOPE || (ui.screen == SC_EDIT && ui.ed_on);
+        ui_key(&ui, (n > 0) == value ? KEY_UP : KEY_DOWN);
+    }
+#endif
     if (board_cable_busy()) { ui_key(&ui, KEY_PTT_OFF); ptt = 0; return; }       /* data, not a finger */
     ptt = (uint8_t)(ptt << 1 | board_ptt());
     if (!ptt) free = 1;
@@ -200,7 +207,7 @@ const char *link_facts(void)
 {
     static char s[256];
     static const uint8_t regs[] = { 0x00, 0x30, 0x38, 0x39, 0x67, 0x0C };
-    char *p = add(s, "KRAKEN 0.13.3 board M");
+    char *p = add(s, "KRAKEN 0.14.0 board M");
     p = add_n(p, board == BOARD_M4 ? 4 : 0, 10);
     p = add(p, " mhz ");
     p = add_n(p, board_mhz(), 10);
@@ -213,7 +220,11 @@ const char *link_facts(void)
     p = add(p, " key ");
     p = add_n(p, (uint32_t)(board_key() + 1), 10);
 #ifdef K5PLUS
+#ifdef UV22
+    p = add(p, " uv22 art ");
+#else
     p = add(p, " k5plus art ");
+#endif
     p = add_n(p, (uint32_t)art_there(), 10);
     p = add(p, " places ");
     p = add_n(p, atlas_places, 10);

@@ -120,8 +120,13 @@ int ui_fit(const char *call, const char *place, int w, const font_t **f, const f
 static const theme_t *T;
 
 #ifdef K5PLUS
+#ifdef UV22
+#define GO "Green"
+#define NO "Red"
+#else
 #define GO "Menu"
 #define NO "Exit"
+#endif
 #define WAITING "No place set"
 #define NEED_TIME(u) (!(u)->placed ? WAITING : (u)->timed ? "Working it out" : "Clock not set")
 #define NEED_SKY "Choose one in Places"
@@ -164,24 +169,24 @@ static void status_bar(const ui_t *u)
     char s[12];
     if (u->hour < 24) {
         clock2(s, (unsigned)twelve(u, u->hour), u->minute, 1);
-        gfx_text(&font_small, LEFT + 3, 2, T->text, s);
-    } else gfx_text(&font_small, LEFT + 3, 2, T->mut, "Kraken");
-    if (u->monitor || u->scanning) gfx_textc(&font_small, MID - 2, 2, T->hot2, u->monitor ? "MONITOR" : "SCAN");
-    else if (u->mail == MAIL_GOING) gfx_textc(&font_small, MID - 2, 2, T->hot2, "PLACE");
-    else if (u->mate_at && u->now - u->mate_at < 10000) { call_of(u->mates[0].call, s); gfx_textc(&font_small, MID - 2, 2, T->acc, s); }      /* somebody of your group */
+        gfx_text(&font_small, LEFT + 3, 2 + HEAD, T->text, s);
+    } else gfx_text(&font_small, LEFT + 3, 2 + HEAD, T->mut, "Kraken");
+    if (u->monitor || u->scanning) gfx_textc(&font_small, MID - 2, 2 + HEAD, T->hot2, u->monitor ? "MONITOR" : "SCAN");
+    else if (u->mail == MAIL_GOING) gfx_textc(&font_small, MID - 2, 2 + HEAD, T->hot2, "PLACE");
+    else if (u->mate_at && u->now - u->mate_at < 10000) { call_of(u->mates[0].call, s); gfx_textc(&font_small, MID - 2, 2 + HEAD, T->acc, s); }      /* somebody of your group */
     else if (u->unseen) {
         put(num(s, u->unseen, 1), " missed");
-        gfx_textc(&font_small, MID - 2, 2, T->hot2, s);
-    } else if (u->storm) gfx_textc(&font_small, MID - 2, 2, u->wx_meter ? T->acc : T->hot2, u->gps_fix ? "GPS WX" : "WX");
-    else if (u->gps_fix) gfx_textc(&font_small, MID - 2, 2, T->acc, "GPS");
+        gfx_textc(&font_small, MID - 2, 2 + HEAD, T->hot2, s);
+    } else if (u->storm) gfx_textc(&font_small, MID - 2, 2 + HEAD, u->wx_meter ? T->acc : T->hot2, u->gps_fix ? "GPS WX" : "WX");
+    else if (u->gps_fix) gfx_textc(&font_small, MID - 2, 2 + HEAD, T->acc, "GPS");
     if (u->battery > 100) return;
     int x = LEFT + WIDE - 19, low = u->battery <= 20;     /* the exact level, then the picture */
     put(num(s, u->battery, 1), "%");
-    gfx_textr(&font_small, x - 2, 2, low ? T->hot2 : T->text, s);
-    gfx_frame(x, 4, 16, 9, 3, T->text, T->bg);
-    gfx_rect(x + 16, 7, 2, 3, T->text);
+    gfx_textr(&font_small, x - 2, 2 + HEAD, low ? T->hot2 : T->text, s);
+    gfx_frame(x, 4 + HEAD, 16, 9, 3, T->text, T->bg);
+    gfx_rect(x + 16, 7 + HEAD, 2, 3, T->text);
     int w = (u->battery * 12 + 50) / 100;
-    if (w) gfx_rect(x + 2, 6, w, 5, low ? T->hot : T->acc);
+    if (w) gfx_rect(x + 2, 6 + HEAD, w, 5, low ? T->hot : T->acc);
 }
 
 static int edge(const uint16_t *p) { uint16_t v; ART_ROOM(room, 2); const uint8_t *b = art((const uint8_t *)p, 2, room); v = (uint16_t)(b[0] | b[1] << 8); return v; }
@@ -202,8 +207,8 @@ static void meter(int y, int lit, uint16_t skin, uint16_t on)
 
 static void header(const char *title, const char *right)
 {
-    gfx_text(&font_town, LEFT + 3, 0, T->text, title);
-    if (right) gfx_textr(&font_small, LEFT + WIDE - 3, 2, T->mut, right);
+    gfx_text(&font_town, LEFT + 3, HEAD ? HEAD + 1 : 0, T->text, title);
+    if (right) gfx_textr(&font_small, LEFT + WIDE - 3, 2 + HEAD, T->mut, right);
 }
 
 /* ---- screens ---- */
@@ -644,11 +649,11 @@ static void draw_scope(const ui_t *u)
     else store_get(u->zone[u->active], u->chan[u->active], &c);
     if (!named) freq(s, u->scope_mid + (uint32_t)(hit * 2500) - SCOPE_HALF);
     else freq(s, c.rx);
-    if (real && !named) gfx_text(&font_name, LEFT + 3, 2, T->text, s);  /* nobody you have saved: its frequency instead */
-    else name_line(LEFT + 3, WIDE - 6, 2, real ? T->text : T->mut, c.name);     /* dim = your channel, in the middle of the scope */
-    gfx_text(&font_small, LEFT + 3, 28, real ? T->acc : T->mut, !real ? "No signals" : named ? s : "Not saved");
-    gfx_rrect(LEFT + WIDE - 42, 28, 40, 13, 6, T->acc);   /* what the green key does here */
-    gfx_textc(&font_small, LEFT + WIDE - 22, 28, T->bg, "Tune");
+    if (real && !named) gfx_text(&font_name, LEFT + 3, 2 + HEAD, T->text, s);  /* nobody you have saved: its frequency instead */
+    else name_line(LEFT + 3, WIDE - 6, 2 + HEAD, real ? T->text : T->mut, c.name);     /* dim = your channel, in the middle of the scope */
+    gfx_text(&font_small, LEFT + 3, 28 + DOWN, real ? T->acc : T->mut, !real ? "No signals" : named ? s : "Not saved");
+    gfx_rrect(LEFT + WIDE - 42, 28 + DOWN, 40, 13, 6, T->acc);   /* what the green key does here */
+    gfx_textc(&font_small, LEFT + WIDE - 22, 28 + DOWN, T->bg, "Tune");
     uint8_t at[SPAN + 2], top[SPAN + 2];
     if (gfx_sees(SPEC_Y - SPEC_H, SPEC_H)) {              /* the spectrum, lit from below */
         spread(u->scope, at);
@@ -849,7 +854,7 @@ static void draw_alert(const ui_t *u)
     gfx_clear(fill);
     if (!a->code[0]) put(s, "Listen to the radio");
     else if (!county_name(a->fips, s, 40)) put(s, "Your county");
-    gfx_textc(gfx_width(&font_town, s) <= WIDE ? &font_town : &font_small, MID, 2, ink, s);
+    gfx_textc(gfx_width(&font_town, s) <= WIDE ? &font_town : &font_small, MID, 2 + HEAD, ink, s);
     loud(s, storm_what(a));
     for (char *q = s; *q; q++) if (*q == ' ') cut = q;
     if (cut) *cut++ = 0;                                  /* two words, two lines */

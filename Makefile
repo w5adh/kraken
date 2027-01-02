@@ -61,6 +61,7 @@ test: build/orbit build/lookup build/sim/atlas.bin build/k5plus.bin build/k5plus
 	python3 sim/sats.py
 	python3 sim/side.py
 	python3 sim/places.py
+	python3 sim/scan.py
 test-k5: build/keys-k5 build/orbit build/radio build/kraken.bin build/sim/atlas.bin build/k5plus.bin build/k5plus-art.bin
 	build/keys-k5
 	python3 sim/hold.py
@@ -84,3 +85,18 @@ build/k5plus.bin: build/k5plus.elf
 	llvm-objcopy -O binary -R .art $< $@
 build/k5plus-art.bin: build/k5plus.elf
 	llvm-objcopy -O binary -j .art $< $@
+
+# ---- the UV-22 (UV22NRF board): the UV-K5 Plus version's processor, screen and memory chip, on other pins ----
+U22FLAGS = $(filter-out -DART_ID=%,$(K5FLAGS)) -DUV22 "-DART_ID=($(ART_ID)^0x22u)"
+build/uv22.elf: $(DEP) k5plus/board.c k5plus/k5plus.ld Makefile
+	$(CC) $(U22FLAGS) $(EXTRA) -nostdlib -fuse-ld=lld -Wl,--gc-sections -T k5plus/k5plus.ld $(K5SRC) -o $@
+build/uv22.bin: build/uv22.elf
+	llvm-objcopy -O binary -R .art $< $@
+build/uv22-art.bin: build/uv22.elf
+	llvm-objcopy -O binary -j .art $< $@
+build/uv22.wasm: web/web.c $(DEP)
+	clang --target=wasm32 -O2 -nostdlib -ffreestanding -fno-builtin -Wall -Wextra -DK5PLUS -DUV22 -DKRAKEN_WEB -Isrc -Wl,--no-entry -Wl,-z,stack-size=16384 -o $@ web/web.c src/ui.c src/dcs.c src/gfx.c src/assets.c src/angle.c src/atlas.c src/storm.c src/orbit.c
+test-uv22: build/orbit build/radio build/sim/atlas.bin build/uv22.bin build/uv22-art.bin
+	UV22=1 python3 sim/k5.py
+build/uv22-backup.elf: backup/backup.c backup/backup.ld
+	$(CC) $(CFLAGS) -DUV22 -nostdlib -fuse-ld=lld -Wl,--gc-sections -T backup/backup.ld backup/backup.c -o $@

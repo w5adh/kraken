@@ -291,8 +291,8 @@ async function hello(cable) {
   return { cpu: u32(d, 16), chip: hex(d.subarray(20, 23)), chipOk: ok, size: ok ? 1 << cap : 0x200000 };
 }
 
-async function readAll(cable, who, progress) {
-  const out = { mcu: new Uint8Array(FLASH), nor: new Uint8Array(who.size) }, total = FLASH + who.size;
+async function readAll(cable, who, progress, flash = FLASH) {
+  const out = { mcu: new Uint8Array(flash), nor: new Uint8Array(who.size) }, total = flash + who.size;
   let done = 0;
   for (const [cmd, to] of [["f", out.mcu], ["s", out.nor]])
     for (let a = 0; a < to.length; a += 256) {

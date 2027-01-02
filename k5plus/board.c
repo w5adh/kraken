@@ -2,6 +2,8 @@
  * Capsule+ for this radio uses (github.com/w5adh/capsule-plus-k5plus), which runs, receives and transmits on a real one. */
 #include "board.h"
 #include "rf.h"
+/* With UV22 defined, this is the UV-22 with the UV22NRF board: the same processor, screen and radio chip on other pins. Its wiring and
+ * start-up values were read from Baofeng's own 0.10 firmware, copied out of the owner's radio (notes/hardware-notes.md). */
 
 #define REG(a) (*(volatile uint32_t *)(a))
 #define PIN(p, n) ((uint8_t)((p) << 4 | (n)))
@@ -9,6 +11,24 @@ enum { A, B, C, F = 5 };
 #define PORT(p) (0x48000000u + (uint32_t)((p) >> 4) * 0x400u)
 #define BIT(p) (1u << ((p) & 15))
 
+#ifdef UV22
+#define SPEAKER PIN(B, 2)
+#define TORCH PIN(B, 7)                  /* the lamp on top; Baofeng lights it while talking */
+#define LIGHT PIN(F, 7)                  /* on or off: no timer reaches this pin */
+#define PTT PIN(A, 10)
+#define NOR_CS PIN(A, 2)
+#define RF_CS PIN(B, 3)
+#define RF_CK PIN(B, 5)
+#define RF_IO PIN(B, 6)
+#define FM_CK PIN(A, 4)
+#define UHF_IN PIN(A, 13)                /* the UHF receive path; the other three hang on the radio chip's own pins */
+#define TURN_A PIN(A, 8)                 /* the channel knob */
+#define TURN_B PIN(A, 15)
+#define LCD_CS PIN(B, 12)
+#define LCD_RST PIN(B, 8)
+#define LCD_DC PIN(C, 15)
+#define MHZ 108u
+#else
 #define SPEAKER PIN(B, 7)
 #define HOLD PIN(F, 6)
 #define TORCH PIN(F, 7)
@@ -27,6 +47,7 @@ enum { A, B, C, F = 5 };
 #define LCD_RST PIN(B, 12)
 #define LCD_DC PIN(B, 14)
 #define MHZ 120u
+#endif
 
 int board_detect(void) { return REG(0xE000ED00) >> 4 == 0x410FC24 ? BOARD_M4 : BOARD_UNKNOWN; }
 
@@ -50,6 +71,23 @@ static void part(uint8_t p, uint32_t which, int up)
     mode(p, M_PART | (up ? UP : 0));
 }
 
+#ifdef UV22
+static void clocks(void)                                  /* as Baofeng sets it: the processor's own 8 MHz / 2 x 27. There is no crystal to count on */
+{
+    REG(0x40021000) |= 1;
+    while (!(REG(0x40021000) >> 1 & 1)) { }
+    REG(0x40021004) &= ~3u;
+    while (REG(0x40021004) >> 2 & 3) { }
+    REG(0x40021000) &= ~(1u << 24);
+    while (REG(0x40021000) >> 25 & 1) { }
+    REG(0x40022000) = 0x153;
+    REG(0x40021004) = 1u << 29 | 10u << 18 | 2u << 14;    /* x 27, and the battery's converter at a sixth */
+    REG(0x40021000) |= 1u << 24;
+    while (!(REG(0x40021000) >> 25 & 1)) { }
+    REG(0x40021004) |= 2;
+    while ((REG(0x40021004) >> 2 & 3) != 2) { }
+}
+#else
 static void clocks(void)                                  /* 16 MHz crystal / 2 x 15 */
 {
     REG(0x40021004) &= ~3u;
@@ -67,26 +105,43 @@ static void clocks(void)                                  /* 16 MHz crystal / 2 
     REG(0x40021004) |= 2;
     while ((REG(0x40021004) >> 2 & 3) != 2) { }
 }
+#endif
 
 void board_init(int board)
 {
     (void)board;
     REG(0x40021014) |= 1u << 22;
     (void)REG(0x40021014);
+#ifndef UV22                                             /* whose volume knob is the switch itself */
     hi(HOLD);                                             /* first of all: keep the supply on */
     mode(HOLD, M_OUT);
+#endif
     clocks();
     REG(0x40021014) |= 7u << 17;
     REG(0x40021018) |= 1u << 14 | 1u << 12 | 1u << 9;     /* cable, memory chip, converter */
     REG(0x4002101C) |= 1u << 14 | 1u << 8;                /* screen, the light's timer */
     (void)REG(0x40021014);
+#ifdef UV22
+    static const uint8_t low[] = { SPEAKER, TORCH, LIGHT, UHF_IN, PIN(A, 14), PIN(A, 11), PIN(A, 12) },
+        high[] = { NOR_CS, RF_CS, RF_CK, RF_IO, FM_CK, LCD_CS, LCD_RST, LCD_DC, PIN(A, 3), PIN(B, 0), PIN(B, 4), PIN(B, 10), PIN(B, 11) };
+#else
     static const uint8_t low[] = { SPEAKER, TORCH, LIGHT, RED, GREEN }, high[] = { NOR_CS, RF_CS, RF_CK, RF_IO, FM_CK, LCD_CS, LCD_RST, LCD_DC,
         PIN(B, 8), PIN(B, 9), PIN(B, 10), PIN(B, 11) };
+#endif
     for (unsigned i = 0; i < sizeof low; i++) { lo(low[i]); mode(low[i], M_OUT); }
     for (unsigned i = 0; i < sizeof high; i++) { hi(high[i]); mode(high[i], M_OUT); }
+#ifdef UV22
+    mode(PIN(C, 13), M_IN | UP);
+    mode(PIN(C, 14), M_IN | UP);
+    mode(PIN(F, 6), M_IN | UP);
+    mode(PIN(B, 14), M_IN | UP);
+    mode(TURN_A, M_IN | UP);
+    mode(TURN_B, M_IN | UP);
+#else
     for (int i = 3; i < 7; i++) mode(PIN(B, i), M_IN | UP);
     mode(KNOB, M_IN | UP);
     mode(SIDE2, M_IN | UP);
+#endif
     mode(PIN(A, 0), M_ANALOG);
     mode(PIN(A, 1), M_ANALOG);
     for (int i = 5; i < 8; i++) part(PIN(A, i), 0, 0);
@@ -98,12 +153,14 @@ void board_init(int board)
     REG(0x40003800) = 0x344 | 2 << 3;                     /* screen: 15 MHz */
     REG(0x40013808) = (MHZ * 1000000 + 57600) / 115200;
     REG(0x4001380C) = 0x200C;
+#ifndef UV22
     /* the light, dimmed: 20 kHz, 15 parts in a hundred on */
     REG(0x40002018) = 0x60;
     REG(0x40002020) = 1;
     REG(0x4000202C) = MHZ * 50 - 1;
     REG(0x40002034) = MHZ * 50 * 15 / 100;
     REG(0x40002000) = 1;
+#endif
     /* A watchdog of about six seconds: if Kraken ever hangs, even while transmitting, the radio restarts. */
     REG(0x40003000) = 0x5555;
     REG(0x40003004) = 4;
@@ -111,6 +168,31 @@ void board_init(int board)
     REG(0x40003000) = 0xCCCC;
 }
 
+#ifdef UV22
+/* The radio chip's own pins: 0x20 receives below 300 MHz, 0x08 transmits there, 0x04 transmits above, 0x10 is the green lamp. */
+static uint8_t green;
+static void paths(uint32_t on, int uhf_in)
+{
+    lo(UHF_IN);
+    uint16_t v = (uint16_t)(rf_read(0x33) & ~0x3C3C);
+    rf_write(0x33, v);                                    /* everything off first */
+    if (on | green) rf_write(0x33, (uint16_t)(v | on | green));
+    if (uhf_in) hi(UHF_IN);
+}
+void board_path(int path) { paths(path == PATH_VHF ? 0x20 : 0, path == PATH_UHF); }
+void board_path_tx(int path) { paths(path == PATH_VHF ? 0x08 : path == PATH_UHF ? 0x04 : 0, 0); }
+static uint8_t lamp_talk, lamp_torch;
+static void lamp(void) { if (lamp_talk | lamp_torch) hi(TORCH); else lo(TORCH); }
+void board_torch(int on) { lamp_torch = (uint8_t)on; lamp(); }
+void board_lamp(int on) { lamp_talk = (uint8_t)on; lamp(); }
+static void green_lamp(int on)
+{
+    uint8_t g = on ? 0x10 : 0;
+    if (g == green) return;
+    green = g;
+    rf_write(0x33, (uint16_t)((rf_read(0x33) & ~0x1010) | g));
+}
+#else
 /* The receive and transmit paths hang on the radio chip's own pins: 3 and 4 transmit, 5 and 6 receive; low band, then high. */
 static void paths(uint32_t on)
 {
@@ -123,11 +205,13 @@ void board_path_tx(int path) { paths(path == PATH_VHF ? 0x08 : path == PATH_UHF 
 
 void board_torch(int on) { if (on) hi(TORCH); else lo(TORCH); }
 void board_lamp(int on) { if (on) hi(RED); else lo(RED); }
+static void green_lamp(int on) { if (on) hi(GREEN); else lo(GREEN); }
+#endif
 static uint8_t fm_loud, rf_loud;
 void board_audio(int on)
 {
     rf_loud = (uint8_t)on;
-    if (on) hi(GREEN); else lo(GREEN);
+    green_lamp(on);
     if (on || fm_loud) hi(SPEAKER); else lo(SPEAKER);
 }
 void board_fm_sound(int on) { fm_loud = (uint8_t)on; board_audio(rf_loud); }
@@ -145,6 +229,58 @@ void board_fm_wire(int ck, int d)
 }
 int board_fm_read(void) { return in(RF_IO); }
 
+#ifdef UV22
+static uint8_t dimmed;                                    /* this light has no dimmer, so the picture is darkened instead */
+void board_backlight(int how)
+{
+    dimmed = how == LIGHT_DIM;
+    if (how) hi(LIGHT); else lo(LIGHT);
+}
+
+int board_ptt(void) { return !in(PTT); }
+int board_switched_off(void) { return 0; }                /* the knob cuts the supply itself, so there is nothing to see */
+
+void board_power_cut(void)
+{
+    board_lamp(0);
+    fm_loud = 0;
+    board_audio(0);
+    board_path(PATH_NONE);
+    board_backlight(0);
+}
+
+/* The channel knob: two contacts that change one after the other, and a click each time both have. Looked at very often. */
+static int8_t turned;
+static void knob(void)
+{
+    static uint8_t rest = 3, half, last = 3, times;
+    uint8_t v = (uint8_t)(in(TURN_A) | in(TURN_B) << 1);
+    if (v != last) { last = v; times = 0; return; }
+    if (times < 4) { times++; return; }                   /* the contacts bounce */
+    if (v == 1 || v == 2) { if (!half) half = v; }
+    else {
+        if (v != rest && half) turned = (int8_t)(turned + ((half == 1) == (rest == 3) ? -1 : 1));
+        rest = v;
+        half = 0;
+    }
+}
+int board_turned(void) { int n = turned; turned = 0; return n; }
+
+int board_key(void)                                       /* the same numbers as on the UV-17 Pro GPS, which has the same keys */
+{
+    static const uint8_t pull[5] = { 0, 0, 4, 10, 11 };
+    static const uint8_t keys[20] = { 255, 0, 255, 1, 6, 10, 3, 14, 7, 11, 4, 15, 8, 12, 2, 16, 9, 13, 5, 17 };
+    for (int c = 0; c < 5; c++) {
+        REG(0x48000418) = 0xC11;
+        if (c) lo(PIN(B, pull[c]));
+        delay_us(5);
+        int k = !in(PIN(C, 13)) ? 0 : !in(PIN(C, 14)) ? 1 : !in(PIN(F, 6)) ? 2 : !in(PIN(B, 14)) ? 3 : 4;
+        REG(0x48000418) = 0xC11;
+        if (k < 4 && keys[c * 4 + k] != 255) return keys[c * 4 + k];
+    }
+    return -1;
+}
+#else
 void board_backlight(int how)
 {
     if (how == LIGHT_DIM) { part(LIGHT, 4, 0); return; }
@@ -179,6 +315,7 @@ int board_key(void)                                       /* the same numbers as
     }
     return -1;
 }
+#endif
 
 /* ---- battery: pin PA1 ---- */
 
@@ -200,7 +337,11 @@ int board_battery(void)
     if (state == 1) { ADC(0x08) |= 5u << 20; state = 2; return 0; }
     if (!(ADC(0x00) & 2)) return 0;
     state = 1;
+#ifdef UV22
+    int mv = (int)((ADC(0x4C) & 0xFFF) * 482 / 160);      /* Baofeng's own sum: 48.2 mV for each of its 256 steps */
+#else
     int mv = (int)((ADC(0x4C) & 0xFFF) * 7600 / 2537);    /* 7.60 V reads 2537 */
+#endif
     return mv ? mv : 1;
 }
 
@@ -249,6 +390,9 @@ void board_restart(void)
 
 void board_listen(void)
 {
+#ifdef UV22
+    knob();
+#endif
     static const uint8_t ask[8] = { 0xAA, 0x42, 0, 0, 0, 0x83, 0xF4, 0xEF };      /* the flashing page wants update mode */
     static uint8_t n;
     uint32_t s = REG(0x40013800);
@@ -340,6 +484,10 @@ static void nor_command(uint8_t c, uint32_t a, int with)
 void nor_read(uint32_t a, void *out, int n)
 {
     uint8_t *p = out;
+#ifdef UV22                                              /* Baofeng's firmware can leave the chip asleep */
+    static uint8_t awake;
+    if (!awake) { awake = 1; nor_command(0xAB, 0, 0); hi(NOR_CS); delay_us(40); }
+#endif
     nor_command(0x03, a, 1);
     for (int i = 0; i < n; i++) { p[i] = nor_byte(0xFF); if (!(i & 31)) board_listen(); }
     hi(NOR_CS);
@@ -419,7 +567,13 @@ static const uint8_t setup[] = {
     0xC3, 2, 0x8D, 0x6A, 0xC4, 2, 0x8D, 0xEE, 0xC5, 1, 0x12,
     0xE0, 16, 0x03, 0x1B, 0x12, 0x11, 0x3F, 0x3A, 0x32, 0x34, 0x2F, 0x2B, 0x30, 0x3A, 0x00, 0x00, 0x01, 0x05,
     0xE1, 16, 0x03, 0x1B, 0x12, 0x11, 0x32, 0x2F, 0x2A, 0x2F, 0x2E, 0x2C, 0x35, 0x3F, 0x00, 0x00, 0x01, 0x05,
-    0xFC, 1, 0x8C, 0x36, 1, 0x60, 0x3A, 1, 0x05, 0
+    0xFC, 1, 0x8C, 0x36, 1,
+#ifdef UV22
+    0xA0,
+#else
+    0x60,
+#endif
+     0x3A, 1, 0x05, 0
 };
 
 void lcd_init(void)
@@ -450,6 +604,9 @@ void lcd_pixels(const uint16_t *p, int n)
     lo(LCD_CS);
     while (n--) {
         uint32_t v = *p++;
+#ifdef UV22
+        if (dimmed) v = v >> 2 & 0x39E7;
+#endif
         if (!(n & 31)) board_listen();
         byte_out(v >> 8);
         byte_out(v);

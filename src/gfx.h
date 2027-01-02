@@ -11,6 +11,13 @@
 #define SEEN_W 148               /* the columns from here on are at or under the edge of the glass, measured from a photo */
 #endif
 #define STRIP_H 16
+#if defined UV22 && !defined KRAKEN_WEB                                               /* the frame hides the top five rows, measured from a photo: the whole picture starts lower, and its top line lower still */
+#define DOWN 2
+#define HEAD 3
+#else
+#define DOWN 0
+#define HEAD 0
+#endif
 
 typedef struct {
     uint32_t off;            /* first nibble of the glyph in bits[] */

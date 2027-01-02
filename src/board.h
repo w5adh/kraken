@@ -25,6 +25,7 @@ void board_backlight(int how);
 int board_ptt(void);
 int board_switched_off(void);            /* the volume knob has been clicked off */
 void board_power_cut(void);              /* lets go of the supply */
+int board_turned(void);                   /* UV-22 only: clicks of the channel knob since the last look, clockwise counts up */
 int board_key(void);                     /* raw key code, 0 to 17, or -1 */
 void board_service(void);                /* watchdog, and the cable's "go to update mode" request */
 

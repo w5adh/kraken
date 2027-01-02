@@ -4,7 +4,7 @@
   "short": "UV-17 Pro GPS",
   "protocol": "kdh",
   "answers": "^UV-?17 ?PRO",
-  "version": "0.13.3",
+  "version": "0.14.0",
   "date": "2027-01-01",
   "firmware": "../build/kraken.bin",
   "screen": "../build/kraken.wasm",
@@ -25,5 +25,6 @@
       "sha256": "a0b0310b6caa93b475c0d1988a53dcd6f51d01a5736e885d8f9835e5af9b175c"
     }
   ],
-  "gps": true
+  "gps": true,
+  "tag": " gps "
 }

@@ -4,8 +4,9 @@ let plug = null;
 const read = () => { try { plug = unpack(JSON.parse(localStorage.getItem("kraken-draft"))); } catch (e) { plug = null; } return plug; };
 /* ---- the emulator: Kraken's own screen and key code ---- */
 const names = ["Startup", "Home", "Receiving", "Transmitting", "Listen only", "Menu", "Channels", "Zones", "Band scope", "GPS", "Colors", "About", "Missed calls", "Clock", "Quick menu", "Tuned in", "Near me", "Storm Watch", "Weather warning", "Screen", "Satellites", "Satellite", "Set the time", "Frequency", "Edit channel", "Name", "Save in", "FM radio", "My group", "Group member"];
-const k5 = model.id === "k5plus", W = k5 ? 160 : 148;
+const k5 = !model.gps, W = k5 ? 160 : 148;
 if (k5) names[9] = "Places";
+if (model.id === "uv22") document.querySelector(".keys .bk").style.color = "#ff8a80";      /* its back key is red */
 $("model").append(...KRAKEN.models.map(m => el("option", { value: m.id }, m.name)));
 $("model").value = model.id;
 $("model").onchange = () => { try { localStorage.setItem("kraken-radio", $("model").value); } catch (e) { /* private window */ } location.reload(); };
@@ -72,6 +73,14 @@ WebAssembly.instantiate(b64(KRAKEN.screens[model.id]), {}).then(({ instance: { e
     b.onpointerdown = () => { done = false; t = setTimeout(() => { done = true; press(+b.dataset.hold); }, 500); };
     b.onpointerup = b.onpointerleave = b.onpointercancel = () => clearTimeout(t);
     b.onclick = () => { if (!done) press(+b.dataset.k); done = false; };
+  });
+  $("pad").querySelectorAll("button").forEach(b => {            /* on the FM radio, a number held down goes to the station saved there */
+    if (!/^[1-9]$/.test(b.textContent)) return;
+    let t = 0, done = false;
+    const was = b.onclick;
+    b.onpointerdown = () => { done = false; t = setTimeout(() => { if (names[x.where()] === "FM radio") { done = true; x.hold(19 + +b.textContent); paint(); } }, 500); };
+    b.onpointerup = b.onpointerleave = b.onpointercancel = () => clearTimeout(t);
+    b.onclick = e => { if (!done) was.call(b, e); done = false; };
   });
   const p = $("ptt");
   p.onpointerdown = e => { p.setPointerCapture(e.pointerId); talk(true); };

@@ -71,7 +71,7 @@ static void fm_start(ui_t *u)
 {
     if (u->tuned) { u->tuned = u->live = 0; u->changed++; }
     u->fm = 1;
-    u->fm_seek = u->fm_save = 0;
+    u->fm_seek = u->fm_save = u->typed_n = 0;
     u->scanning = u->monitor = 0;
     u->screen = SC_FM;
 }
@@ -326,11 +326,19 @@ static void name_key(ui_t *u, int key)
 
 /* ---- the broadcast radio ---- */
 
+static int fm_digits(const ui_t *u) { return u->typed[0] == 1 ? 4 : u->typed[0] > 7 ? 3 : 1; }      /* nothing on this band begins with 2 to 7 */
+
 static void draw_fm(const ui_t *u)
 {
     char s[24], *p = num(s, u->fm_at / 10u, 1);
     *p++ = '.';
     num(p, u->fm_at % 10u, 1);
+    if (u->typed_n) {
+        int n = fm_digits(u);
+        p = s;
+        for (int i = 0; i < n; i++) { if (i == n - 1) *p++ = '.'; *p++ = i < u->typed_n ? (char)('0' + u->typed[i]) : '-'; }
+        *p = 0;
+    }
     header("FM radio", u->fm_save ? "Save as 1 to 9" : u->fm_seek ? "Seeking" : u->fm_station ? "Station" : 0);
     gfx_rrect(LEFT, 17, WIDE, 38, 8, T->acc);
     gfx_textc(&font_name, MID, 23, T->bg, s);
@@ -359,20 +367,34 @@ static void draw_fm(const ui_t *u)
     num(p, u->fm_meter, 1);
     gfx_text(&font_small, LEFT + 3, 97, T->acc, s);
     if (k < 9) { num(put(s, "Saved as "), (uint32_t)k + 1, 1); gfx_textr(&font_small, LEFT + WIDE - 3, 97, T->hot2, s); }
-    gfx_textc(&font_small, MID, 113, T->mut, GO ": seek  0: save  1-9");
+    else gfx_textr(&font_small, LEFT + WIDE - 3, 97, T->mut, "0: save");
+    gfx_textc(&font_small, MID, 113, T->mut, GO ": seek  Hold 1-9");
 }
 
 static void fm_key(ui_t *u, int key)
 {
-    if (key > KEY_DIGIT) {
+    if (key > KEY_DIGIT && (u->fm_save || u->fm_hold)) {  /* after 0: save it there; held: go to the one saved there */
         uint16_t *s = &u->fm_set[key - KEY_DIGIT - 1];
         if (u->fm_save) *s = u->fm_at;
         else if (*s) { u->fm_at = *s; u->fm_seek = 0; }
-        u->fm_save = 0;
+        u->fm_save = u->typed_n = 0;
         return;
     }
-    if (key == KEY_DIGIT) { u->fm_save ^= 1; return; }
-    u->fm_save = 0;
+    if (key == KEY_DIGIT && !u->typed_n) { u->fm_save ^= 1; return; }
+    if (key >= KEY_DIGIT || (key == KEY_OK && u->typed_n)) {      /* typed: 98.1 or 101.9; green fills in what is missing */
+        int f = 0;
+        u->fm_seek = 0;
+        do {
+            u->typed[u->typed_n++] = key == KEY_OK ? 0 : (uint8_t)(key - KEY_DIGIT);
+            if (u->typed_n < fm_digits(u)) continue;
+            for (int i = 0; i < u->typed_n; i++) f = f * 10 + u->typed[i];
+            u->typed_n = 0;
+            if (f >= FM_LOW && f <= FM_HIGH) u->fm_at = (uint16_t)f;
+        } while (key == KEY_OK && u->typed_n);
+        return;
+    }
+    if (key == KEY_BACK && u->typed_n) { u->typed_n--; return; }
+    u->fm_save = u->typed_n = 0;
     if (key == KEY_OK) u->fm_seek = !u->fm_seek;
     else if (key == KEY_BACK) { u->fm = u->fm_seek = 0; u->screen = SC_MENU; }
     else if (key == KEY_UP || key == KEY_DOWN) {
