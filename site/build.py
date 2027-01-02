@@ -12,8 +12,13 @@ os.chdir(os.path.dirname(os.path.abspath(__file__)))
 read = lambda p: open(p, encoding="utf-8").read()
 b64 = lambda p: base64.b64encode(open(p, "rb").read()).decode()
 config, models, files, screens = json.loads(read("config.json")), [], {}, {}
+testing = []
 for p in sorted(glob.glob("models/*.json")):
     m = json.loads(read(p))
+    if "only" in m:                                        # a radio in testing: on the pages it names, and nowhere else
+        re.compile(m["answers"])
+        testing.append(m)
+        continue
     missing = {"id", "name", "short", "protocol", "answers", "version", "date", "firmware", "screen", "limit", "tag", "greeting", "gps", "status", "power"} - set(m)
     if missing or m["protocol"] != "kdh" or not re.fullmatch(r"[a-z0-9-]{2,24}", m["id"]) or not re.fullmatch(r"[0-9a-z.-]{1,12}", m["version"]):
         sys.exit("%s: missing %s, or a protocol, id or version this site can't use" % (p, sorted(missing)))
@@ -146,7 +151,7 @@ os.makedirs("../docs/firmware", exist_ok=True)
 for m in models:
     open("../docs/" + m["bin"], "wb").write(m.pop("raw"))
 js = lambda name, text: open("../docs/static/%s.js" % name, "w").write(text + "\n")
-js("radios", "const KRAKEN = " + json.dumps({**config, "models": models}, indent=1) + ";")
+js("radios", "const KRAKEN = " + json.dumps({**config, "models": models + testing}, indent=1) + ";")
 js("firmware", "KRAKEN.files = " + json.dumps(files) + ";")
 js("screen", "KRAKEN.sampleOrbits = " + json.dumps(read("sample-orbits.txt")) + ";\nKRAKEN.sampleReps = " + json.dumps(json.load(open("sample-repeaters.json"))) + ";\nKRAKEN.sample = %s;\nKRAKEN.samplePlaces = [{ name: \"Home\", lat: 39.1, lon: -94.58 }, { name: \"Lake\", lat: 38.2, lon: -92.63 }, { name: \"Work\", lat: 38.98, lon: -94.67 }];\nKRAKEN.screens = %s;" % (json.dumps(json.loads(read("sample.json"))), json.dumps(screens)))
 open("../docs/.nojekyll", "w").close()

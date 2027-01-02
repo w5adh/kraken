@@ -46,7 +46,7 @@ async function who() {
 const reach = () => { if (!cable) throw new Error("Connect the radio first."); };
 
 
-$("model").append(...KRAKEN.models.map(m => el("option", { value: m.id }, m.name)));
+$("model").append(...offered.map(m => el("option", { value: m.id }, m.name)));
 $("model").value = model.id;
 $("model").onchange = async () => {
   if (cable) await cable.close();

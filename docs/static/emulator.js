@@ -7,7 +7,7 @@ const names = ["Startup", "Home", "Receiving", "Transmitting", "Listen only", "M
 const k5 = !model.gps, W = k5 ? 160 : 148;
 if (k5) names[9] = "Places";
 if (model.id === "uv22") document.querySelector(".keys .bk").style.color = "#ff8a80";      /* its back key is red */
-$("model").append(...KRAKEN.models.map(m => el("option", { value: m.id }, m.name)));
+$("model").append(...offered.map(m => el("option", { value: m.id }, m.name)));
 $("model").value = model.id;
 $("model").onchange = () => { try { localStorage.setItem("kraken-radio", $("model").value); } catch (e) { /* private window */ } location.reload(); };
 $("lcd").width = W;

@@ -79,6 +79,26 @@ const KRAKEN = {
    "sha": "c0d2309a3fdeae41b2f9d1de266a8016ac214f494ec472a9d0cb9e02933c5783",
    "size": 60832,
    "bin": "firmware/kraken-uv22-0.14.1.bin"
+  },
+  {
+   "id": "uv5rmini",
+   "name": "Baofeng UV-5R Mini (test build)",
+   "short": "UV-5R Mini",
+   "protocol": "kdh",
+   "only": [
+    "places",
+    "codeplug"
+   ],
+   "like": "k5plus",
+   "answers": "MKRK",
+   "version": "0.15.1",
+   "date": "2027-01-02",
+   "limit": 311296,
+   "greeting": "PROGRAMCOLORPROU",
+   "gps": false,
+   "status": "A test build, not released",
+   "power": "",
+   "tag": " mini "
   }
  ]
 };
