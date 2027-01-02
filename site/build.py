@@ -66,7 +66,7 @@ FEATURES = [
     ("scan", "Scan", "Press a side key to run through the zone you're in. It stops on a call and skips channels you left out."),
     ("scope", "Band scope", "Shows 1.2 MHz around your channel, with a waterfall, and names the strongest signal. One key tunes to it, and another goes back."),
     ("zone", "Ten zones, 1,000 channels", "Uses the channels already in your radio. There's nothing to convert."),
-    ("color", "Ten color schemes", "From dark Abyss to Daylight, with a red one for use at night."),
+    ("color", "Twelve color schemes", "Black Night Dive and light Day Dive in green, blue and orange, a red one that is easy on your eyes at night, and nine more."),
     ("save", "Remembers where you were", "Your channels, zone, colors and locks come back when you switch on."),
     ("cable", "Codeplug editor", "Read and write channels in your browser. It opens Baofeng CPS and CHIRP files."),
     ("try", "Emulator", "Try every screen here before you install, with your own channels if you like.")]
@@ -78,7 +78,7 @@ SCREENS = [("startup", "Startup", "Shows the version as the radio starts"), ("ho
            ("zones", "Zones", "Shows how many channels each holds"), ("missed", "Missed calls", "Which channels, how many calls and when"), ("gps", "GPS", "Shown with a sample position"), ("clock", "Clock", "Time zones and 24-hour time")]
 K5 = [("k5-home", "Home", "More room for names than on the UV-17 Pro GPS"), ("k5-alert", "Weather warning", "A sample warning, which flashes while the siren sounds"), ("k5-flood", "Two-word warnings", "Another sample"), ("k5-places", "Places", "Pick where you are"),
            ("k5-name", "Naming a channel", "With the number keys"), ("k5-set", "Set the time", "For when there's no computer around")]
-COLORS = "Abyss,Blood Tide,Kelp,Treasure,Deep Violet,Ice,Sandbar,Ink,Night Watch,Daylight".split(",")
+COLORS = "Abyss,Blood Tide,Kelp,Treasure,Deep Violet,Ice,Sandbar,Ink,Night Watch,Daylight,Night Dive,Day Dive".split(",")
 def fig(f, n, t=""):                                       # a screen opens in full size when pressed
     pic = '<img src="static/img/%s.webp" width="960" height="768" loading="lazy" alt="%s">' % (f, html.escape(n + (" screen" if t else " color scheme")))
     return "<figure>%s<figcaption>%s%s</figcaption></figure>" % ('<a href="static/img/%s.webp">%s</a>' % (f, pic) if t else pic, n, "<span>%s</span>" % t if t else "")

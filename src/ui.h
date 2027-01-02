@@ -6,7 +6,7 @@
 
 struct font_s;
 #define NAME_LEN 12
-#define THEMES 10
+#define THEMES 12
 
 enum { CH_AM = 1, CH_LOW = 2, CH_LISTEN = 4, CH_NARROW = 8, CH_SKIP = 16, CH_MID = 32 };  /* CH_LISTEN: the user's lock */
 
@@ -19,7 +19,7 @@ typedef struct {
 } chan_t;
 
 typedef struct {
-    uint16_t bg, panel, low, line, arm, acc, hot, hotarm, hot2, text, mut;
+    uint16_t bg, panel, low, line, arm, acc, hot, hotarm, hot2, text, mut, live;    /* live: receiving, and the land on the globe */
 } theme_t;
 
 enum { SC_START, SC_HOME, SC_RX, SC_TX, SC_LOCKED, SC_MENU, SC_CHANNELS, SC_ZONES, SC_SCOPE, SC_GPS, SC_COLORS, SC_ABOUT, SC_MISSED, SC_CLOCK, SC_QUICK, SC_TUNED, SC_NEAR, SC_STORM, SC_ALERT, SC_SCREEN, SC_SATS, SC_SAT, SC_SET,

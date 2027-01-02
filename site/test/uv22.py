@@ -4,7 +4,7 @@ import hashlib, os, re, types, zipfile
 
 MINE = open(os.path.dirname(os.path.abspath(__file__)) + "/k5plus.py").read()
 exec(MINE[:MINE.index("swap(\"model:'UV17PRO'\"")])                          # its imports, and the pretend radio
-VERSION = "0.14.0"
+VERSION = "0.14.1"
 swap("model:'UV17PRO'", "model:'UV22    +L00000'")
 swap("flash:new Uint8Array(131072)", "flash:new Uint8Array(65536)")
 swap("s.includes('KRAKEN %s board')" % VERSION, "s.includes('KRAKEN %s board')&&s.includes(' uv22 art ')" % VERSION)

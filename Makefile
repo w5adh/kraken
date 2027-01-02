@@ -64,6 +64,7 @@ test: build/orbit build/lookup build/sim/atlas.bin build/k5plus.bin build/k5plus
 	python3 sim/scan.py
 test-k5: build/keys-k5 build/orbit build/radio build/kraken.bin build/sim/atlas.bin build/k5plus.bin build/k5plus-art.bin
 	build/keys-k5
+	node sim/places_row.js
 	python3 sim/hold.py
 	python3 sim/k5.py
 	python3 sim/extra.py

@@ -170,12 +170,13 @@ static void globe_plan(const ui_t *u)
     put_at(pl.sat, s);
     if (pl.theme == u->theme + 1) return;
     pl.theme = (uint8_t)(u->theme + 1);
-    const theme_t *c = &themes[u->theme];
+    colors(u);
+    const theme_t *c = T;
     int dark = (c->bg >> 11) < 16;                        /* on a light theme the sea must still be darker than the page */
     for (int i = 0; i < 17; i++) {
         rest();
-        pl.tint[0][i] = gfx_mix(dark ? c->bg : c->mut, dark ? c->arm : c->panel, 3 + i * 13 / 16);
-        pl.tint[1][i] = gfx_mix(dark ? c->bg : c->mut, gfx_mix(c->acc, dark ? c->text : c->bg, i / 4), 6 + i * 10 / 16);
+        pl.tint[0][i] = gfx_mix(dark ? c->bg : c->mut, c->arm, 3 + i * 13 / 16);
+        pl.tint[1][i] = gfx_mix(dark ? c->bg : c->mut, gfx_mix(c->live, dark ? c->text : c->bg, i / 4), 6 + i * 10 / 16);
         pl.tint[2][i] = gfx_mix(pl.tint[0][i], c->hot2, 3);
         pl.tint[3][i] = gfx_mix(pl.tint[1][i], c->hot2, 3);
     }
@@ -362,7 +363,7 @@ static void draw_sat(const ui_t *u)
     gfx_text(&font_name, LEFT + 2, HEAD, T->text, s);
     freq(s, mine ? u->tune.rx / 100 * 100 : sv.s.rx);
     gfx_textr(&font_small, xr, 1 + HEAD, mine ? T->acc : T->mut, s);
-    if (mine) gfx_rrect(xr - 41, 15 + HEAD / 2, 42, 13, 6, sv.armed ? T->hot : u->live ? T->acc : T->arm);
+    if (mine) gfx_rrect(xr - 41, 15 + HEAD / 2, 42, 13, 6, sv.armed ? T->hot : u->live ? T->live : T->arm);
     gfx_textr(&font_small, xr - (mine ? 5 : 0), 15 + HEAD / 2, !mine ? T->acc : sv.armed || u->live ? T->bg : T->text, sv.armed ? "Arm" : mine ? u->live ? "Heard" : "Tuned" : "Tune");
     if (!sv.t || (!sv.sky && !gl.fresh)) { gfx_textc(&font_town, MID, 65, T->text, !u->placed ? WAITING : "Working it out"); return; }
     if (sv.sky) draw_dome(); else draw_globe(u);

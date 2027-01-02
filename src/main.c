@@ -144,13 +144,13 @@ static int art_there(void)
     nor_read(0x1F0000, h, 8);
     return h[0] == 0x54524B4B && h[1] == ART_ID;
 }
-static void art_note(void)
+static void art_note(void)                                /* in Abyss: the color schemes are in that chip too */
 {
     for (int y = 0; y < LCD_H; y += STRIP_H) {
         gfx_strip(y);
-        gfx_clear(themes[0].bg);
+        gfx_clear(0x0083);
         for (int r = 0; r < NOTE_H; r++) for (int x = 0; x < NOTE_W; x++)
-            if (note[r * ((NOTE_W + 7) / 8) + x / 8] >> (x & 7) & 1) gfx_px((LCD_W - NOTE_W) / 2 + x, (LCD_H - NOTE_H) / 2 + r, 16, themes[0].acc);
+            if (note[r * ((NOTE_W + 7) / 8) + x / 8] >> (x & 7) & 1) gfx_px((LCD_W - NOTE_W) / 2 + x, (LCD_H - NOTE_H) / 2 + r, 16, 0x56F8);
         lcd_window(0, y, LCD_W, STRIP_H);
         lcd_pixels(gfx_buf, LCD_W * STRIP_H);
     }
@@ -207,7 +207,7 @@ const char *link_facts(void)
 {
     static char s[256];
     static const uint8_t regs[] = { 0x00, 0x30, 0x38, 0x39, 0x67, 0x0C };
-    char *p = add(s, "KRAKEN 0.14.0 board M");
+    char *p = add(s, "KRAKEN 0.14.1 board M");
     p = add_n(p, board == BOARD_M4 ? 4 : 0, 10);
     p = add(p, " mhz ");
     p = add_n(p, board_mhz(), 10);

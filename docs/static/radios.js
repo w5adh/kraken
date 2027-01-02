@@ -9,7 +9,7 @@ const KRAKEN = {
    "short": "UV-17 Pro GPS",
    "protocol": "kdh",
    "answers": "^UV-?17 ?PRO",
-   "version": "0.14.0",
+   "version": "0.14.1",
    "date": "2027-01-01",
    "limit": 122880,
    "greeting": "PROGRAMCOLORPROU",
@@ -30,9 +30,9 @@ const KRAKEN = {
    "gps": true,
    "tag": " gps ",
    "when": "January 1, 2027",
-   "sha": "b3cc115f29af8a7c6023d6c779479cd29c76d996e5b360933cefb1ff7ded6730",
-   "size": 118432,
-   "bin": "firmware/kraken-uv17progps-0.14.0.bin"
+   "sha": "30bd670bd4d8ed0435a1ceda3b9ffb0fe7f8401007bca05a2bcee95a303a949e",
+   "size": 118556,
+   "bin": "firmware/kraken-uv17progps-0.14.1.bin"
   },
   {
    "id": "k5plus",
@@ -40,7 +40,7 @@ const KRAKEN = {
    "short": "UV-K5 Plus",
    "protocol": "kdh",
    "answers": "^(?!.*(UV-?17|UV-?32|DM-?32|UV-?2[12]|17L|5R ?MINI|NRFB|YP07))",
-   "version": "0.14.0",
+   "version": "0.14.1",
    "date": "2027-01-01",
    "limit": 61440,
    "greeting": "PROGRAMBFNORMALU",
@@ -49,9 +49,9 @@ const KRAKEN = {
    "power": "Switch it off. Hold both small side keys, switch it on, then let go. The screen stays dark.",
    "tag": " k5plus ",
    "when": "January 1, 2027",
-   "sha": "6ec30735c879582b017d6e66956f468d2fb43933a80f1304c5b38e0e2fdfe855",
-   "size": 61184,
-   "bin": "firmware/kraken-k5plus-0.14.0.bin"
+   "sha": "78df89396fe109459a93a63b451faf41f5c950a75352888ef261046567c5bdbd",
+   "size": 60584,
+   "bin": "firmware/kraken-k5plus-0.14.1.bin"
   },
   {
    "id": "uv22",
@@ -60,7 +60,7 @@ const KRAKEN = {
    "protocol": "kdh",
    "tag": " uv22 ",
    "answers": "^UV-?22",
-   "version": "0.14.0",
+   "version": "0.14.1",
    "date": "2027-01-01",
    "limit": 61440,
    "flash": 65536,
@@ -76,9 +76,9 @@ const KRAKEN = {
     }
    ],
    "when": "January 1, 2027",
-   "sha": "2013e3d77d8b63ffc563c0f613bde2fc802564ae3702ee524fc885558534f8d6",
-   "size": 61432,
-   "bin": "firmware/kraken-uv22-0.14.0.bin"
+   "sha": "c0d2309a3fdeae41b2f9d1de266a8016ac214f494ec472a9d0cb9e02933c5783",
+   "size": 60832,
+   "bin": "firmware/kraken-uv22-0.14.1.bin"
   }
  ]
 };

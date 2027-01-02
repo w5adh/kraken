@@ -118,6 +118,11 @@ int ui_fit(const char *call, const char *place, int w, const font_t **f, const f
 /* ---- pieces ---- */
 
 static const theme_t *T;
+static void colors(const ui_t *u)                         /* the scheme in use; on some radios it is in the memory chip */
+{
+    static ART_ROOM(room, sizeof(theme_t)) __attribute__((aligned(4)));
+    T = (const theme_t *)(const void *)art((const uint8_t *)&themes[u->theme], sizeof(theme_t), room);
+}
 
 #ifdef K5PLUS
 #ifdef UV22
@@ -186,7 +191,7 @@ static void status_bar(const ui_t *u)
     gfx_frame(x, 4 + HEAD, 16, 9, 3, T->text, T->bg);
     gfx_rect(x + 16, 7 + HEAD, 2, 3, T->text);
     int w = (u->battery * 12 + 50) / 100;
-    if (w) gfx_rect(x + 2, 6 + HEAD, w, 5, low ? T->hot : T->acc);
+    if (w) gfx_rect(x + 2, 6 + HEAD, w, 5, low ? T->hot : T->live);
 }
 
 static int edge(const uint16_t *p) { uint16_t v; ART_ROOM(room, 2); const uint8_t *b = art((const uint8_t *)p, 2, room); v = (uint16_t)(b[0] | b[1] << 8); return v; }
@@ -316,7 +321,7 @@ static void draw_call(const ui_t *u)
     char s[24];
     int tx = u->screen == SC_TX, locked = u->screen == SC_LOCKED;
     int side = u->screen == SC_RX ? u->rx_side : u->active;
-    uint16_t fill = tx || locked ? T->hot : T->acc;
+    uint16_t fill = tx || locked ? T->hot : T->live;
     ui_channel(u, side, &c);
     status_bar(u);
     gfx_rrect(LEFT, 17, WIDE, 71, 8, fill);
@@ -338,12 +343,12 @@ static void draw_call(const ui_t *u)
         gfx_textc(&font_small, MID, 110, T->mut, u->refused == REF_TIME ? "Talked over 3 minutes" : u->no_transmit ? "Calibration not found" : c.flags & CH_LISTEN ? "Unlock it in Channels" : "Receive-only channel");
         return;
     }
-    meter(89, u->meter, tx ? T->hotarm : T->arm, tx ? T->hot : T->acc);
+    meter(89, u->meter, tx ? T->hotarm : T->arm, tx ? T->hot : T->live);
     gfx_text(&font_small, LEFT + 3, 111, T->text, tx ? "Power" : "Signal");
     if (tx) put(s, c.flags & CH_LOW ? "Low" : c.flags & CH_MID ? "Mid" : "High");
     else if (u->meter > 9) put(s, "S9+");
     else { s[0] = 'S'; num(s + 1, u->meter, 1); }
-    gfx_textr(&font_small, LEFT + WIDE - 3, 111, tx ? T->hot2 : T->acc, s);
+    gfx_textr(&font_small, LEFT + WIDE - 3, 111, tx ? T->hot2 : T->live, s);
 }
 
 /* The quick menu: an arm with six suckers, in the order of the number keys. */
@@ -693,7 +698,7 @@ static void draw_scope(const ui_t *u)
 static void draw_tuned(const ui_t *u)                     /* listening to what the scope found */
 {
     char s[24];
-    uint16_t fill = u->live ? T->acc : T->panel, ink = u->live ? T->bg : T->text;
+    uint16_t fill = u->live ? T->live : T->panel, ink = u->live ? T->bg : T->text;
     header(u->live ? "Receiving" : u->tune_from == SC_TYPE ? "VFO" : "Tuned", u->tune_find ? NO ": back" : GO ": save");
     gfx_rrect(LEFT, 17, WIDE, 71, 8, fill);
     gfx_text(&font_small, INK, 20, ink, u->tune_from == SC_NEAR ? "Repeater near you" : u->tune_from == SC_STORM ? "NOAA weather" : u->tune_from == SC_TYPE ? "Up, Down: step" : u->tune_find ? "Finding it" : u->tune.tx ? "Saved channel" : "Not saved");
@@ -702,11 +707,11 @@ static void draw_tuned(const ui_t *u)                     /* listening to what t
     gfx_text(&font_town, INK, 69, ink, s);
     tone_text(s, &u->tune);
     gfx_textr(&font_small, INK + INK_W, 71, ink, s);
-    meter(89, u->meter, T->arm, T->acc);
+    meter(89, u->meter, T->arm, T->live);
     gfx_text(&font_small, LEFT + 3, 111, T->text, "Signal");
     if (u->meter > 9) put(s, "S9+");
     else { s[0] = 'S'; num(s + 1, u->meter, 1); }
-    gfx_textr(&font_small, LEFT + WIDE - 3, 111, T->acc, s);
+    gfx_textr(&font_small, LEFT + WIDE - 3, 111, T->live, s);
 }
 
 /* ---- what is near ---- */
@@ -992,7 +997,7 @@ static void draw_about(const ui_t *u)
 
 void ui_draw(const ui_t *u)
 {
-    T = &themes[u->theme];
+    colors(u);
     gfx_clear(T->bg);
     switch (u->screen) {
     case SC_START: draw_start(); break;
@@ -1503,7 +1508,12 @@ void ui_key(ui_t *u, int key)
             case M_GROUP: u->screen = SC_GROUP; u->cursor = 0; break;
             case M_EDIT: edit_start(u); break;
             case M_MISSED: u->screen = SC_MISSED; u->cursor = u->unseen = 0; break;
-            case M_GPS: u->screen = SC_GPS; break;
+            case M_GPS:
+                u->screen = SC_GPS;
+#ifdef K5PLUS
+                { char n[13]; u->cursor = (uint8_t)(place_at_now(u, n) & 7); }         /* none: the first */
+#endif
+                break;
             case M_CLOCK: u->screen = SC_CLOCK; u->cursor = (uint8_t)(CK && !u->timed ? 0 : u->tz + 1 + CK); break;
             case M_SCREEN: u->screen = SC_SCREEN; u->cursor = 0; break;
             case M_COLORS: u->screen = SC_COLORS; u->cursor = u->saved_theme; break;

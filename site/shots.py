@@ -43,7 +43,7 @@ SHOTS = {"startup": (0, ["start"]), "home": (0, []), "receiving": (0, ["rx8", 12
          "fm": (0, ["#1011", "menu", "#01", "down", "down", "down", "#02", "!1", "stay"]), "type": (0, ["#14652"]), "edit": (0, ["#14694", "menu", "menu", "down", "down", "menu", "down", "down", "menu"] + ["up"] * 12 + ["menu"]),
          "group": (0, ["sky", "friend", "menu"] + [D] * 9 + ["menu", "menu"]),
          "sats": (0, ["pass", "menu"] + [D] * 4 + ["menu", "wait"]), "globe": (0, ["pass", "menu"] + [D] * 4 + ["menu", "menu", "wait", "menu", "wait"]), "sky": (0, ["pass", "menu"] + [D] * 4 + ["menu", "menu", "wait", D])}
-NAMES = ["abyss", "blood-tide", "kelp", "treasure", "deep-violet", "ice", "sandbar", "ink", "night-watch", "daylight"]
+NAMES = ["abyss", "blood-tide", "kelp", "treasure", "deep-violet", "ice", "sandbar", "ink", "night-watch", "daylight", "night-dive", "day-dive"]
 SHOTS.update({"color-" + n: (i, [[], ["rx7", 9], ["menu"]][i % 3]) for i, n in enumerate(NAMES)})
 K5 = {"k5-home": ["sky"], "k5-alert": ["sky", "menu", D, D, D, "menu", "menu", "sky", "tornado"], "k5-flood": ["sky", "menu", D, D, D, "menu", "menu", "sky", "flood"], "k5-name": ["#14652", "menu", "menu", "menu", "#555", "slow", "#2", "slow", "#55", "slow", "#33"], "k5-places": ["sky", "menu"] + [D] * 11 + ["menu"],
       "k5-set": ["menu"] + [D] * 12 + ["menu", "menu", "#01022709"]}

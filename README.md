@@ -35,7 +35,7 @@ Built: satellites, Storm Watch, Near me, a screen timer, receive, dual watch, mi
 | `src/land.inc` | The globe's land, made by `tools/make_land.py` |
 | `src/store_radio.c` | Reads the channels Baofeng's software put in the radio |
 | `src/store_demo.c` | Sample channels for the key test |
-| `src/assets.c` | Fonts, artwork and the ten color schemes, made by `tools/make_assets.py` |
+| `src/assets.c` | Fonts, artwork and the twelve color schemes, made by `tools/make_assets.py` |
 | `k5plus/`, `src/art.h` | The UV-K5 Plus: its pins, clock, screen and memory, and lettering read from the memory chip |
 | `sim/k5.py` | The UV-K5 Plus file run in the simulator: every screen, storms, satellites, talking and the cable |
 | `backup/` | A one-page tool that lets a PC read the radio's own firmware and memory chip. It writes nothing |

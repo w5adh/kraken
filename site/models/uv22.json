@@ -5,7 +5,7 @@
   "protocol": "kdh",
   "tag": " uv22 ",
   "answers": "^UV-?22",
-  "version": "0.14.0",
+  "version": "0.14.1",
   "date": "2027-01-01",
   "firmware": "../build/uv22.bin",
   "art": "../build/uv22-art.bin",
